@@ -47,6 +47,13 @@
     }
   },
   "services": {
+    "add_shopping_category": {
+      "name": "Add shopping category",
+      "description": "Creates a custom category in the built-in Shopping List.",
+      "fields": {
+        "name": {"name": "Category name"}
+      }
+    },
     "set_task_assignee": {
       "name": "Set task assignee",
       "description": "Assigns a task to a Home Assistant user. Omit the user ID to clear the assignment.",

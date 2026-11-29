@@ -7,6 +7,7 @@ CONF_STORAGE_KEY = "storage_key"
 CONF_COMPLETED_CLEANUP_ENABLED = "completed_cleanup_enabled"
 CONF_COMPLETED_RETENTION_MONTHS = "completed_retention_months"
 CONF_SHOPPING_CATEGORY_OVERRIDES = "shopping_category_overrides"
+CONF_SHOPPING_CUSTOM_CATEGORIES = "shopping_custom_categories"
 DEFAULT_COMPLETED_RETENTION_MONTHS = 1
 
 STORAGE_PATH = ".storage/better_todo.{key}.ics"

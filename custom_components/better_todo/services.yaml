@@ -1,3 +1,15 @@
+add_shopping_category:
+  target:
+    entity:
+      integration: better_todo
+      domain: todo
+  fields:
+    name:
+      required: true
+      example: "Farmers market"
+      selector:
+        text:
+
 set_task_recurrence:
   target:
     entity:
