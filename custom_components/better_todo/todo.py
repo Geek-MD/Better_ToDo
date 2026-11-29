@@ -65,6 +65,7 @@ from .const import (
     CONF_COMPLETED_CLEANUP_ENABLED,
     CONF_COMPLETED_RETENTION_MONTHS,
     CONF_SHOPPING_CATEGORY_OVERRIDES,
+    CONF_SHOPPING_CUSTOM_CATEGORIES,
     DATA_DEFAULT_LIST_ADDED,
     DEFAULT_COMPLETED_RETENTION_MONTHS,
     DEFAULT_SHOPPING_LIST_KEY,
@@ -262,6 +263,20 @@ def _join_quantity_and_unit(quantity: str | None, unit: str | None) -> str | Non
     if quantity_str and unit_str:
         return f"{quantity_str} {unit_str}"
     return quantity_str or None
+
+
+def _shopping_quantity_parts(
+    quantity: str | None, unit: str | None
+) -> tuple[str | None, str | None]:
+    """Read older shopping quantities stored together with their unit."""
+    if quantity and not unit:
+        combined = re.fullmatch(
+            r"(\d+(?:[.,]\d+)?(?:\s*/\s*\d+)?)\s*([^\W\d_].*)",
+            quantity,
+        )
+        if combined:
+            return combined.group(1), combined.group(2)
+    return quantity, unit
 
 
 def _try_parse_tag_line(line: str) -> dict[str, str] | None:
@@ -472,6 +487,11 @@ async def async_setup_entry(
         "_async_set_task_details",
     )
     platform.async_register_entity_service(
+        "add_shopping_category",
+        {vol.Required("name"): cv.string},
+        "_async_add_shopping_category",
+    )
+    platform.async_register_entity_service(
         "set_task_assignee",
         {
             vol.Required(ATTR_ITEM): cv.string,
@@ -663,6 +683,7 @@ class BetterTodoListEntity(TodoListEntity):
         recurrence: dict[str, str] = {}
         details: dict[str, dict[str, str]] = {}
         assignees: dict[str, str] = {}
+        shopping = isinstance(self, ShoppingListTodoListEntity)
         for todo in self._calendar.todos:
             if user_id := _get_assignee(todo):
                 assignees[todo.uid] = user_id
@@ -679,6 +700,10 @@ class BetterTodoListEntity(TodoListEntity):
                 quantity_joined = _join_quantity_and_unit(quantity, unit)
                 if quantity_joined is not None:
                     entry["quantity"] = quantity_joined
+                if shopping:
+                    quantity, unit = _shopping_quantity_parts(quantity, unit)
+                    if quantity is not None:
+                        entry["quantity_value"] = quantity
                 if unit is not None:
                     entry["unit"] = unit
                 if category is not None:
@@ -691,7 +716,7 @@ class BetterTodoListEntity(TodoListEntity):
         attrs: dict[str, Any] = {}
         if isinstance(self, ShoppingListTodoListEntity):
             attrs["better_todo_shopping_list"] = True
-            attrs["shopping_categories"] = list(SHOPPING_CATEGORIES)
+            attrs["shopping_categories"] = self.shopping_categories
         else:
             attrs["task_assignees"] = assignees
         if recurrence:
@@ -931,6 +956,17 @@ class BetterTodoListEntity(TodoListEntity):
         await self.async_update_ha_state(force_refresh=True)
 
     # ------------------------------------------------------------------
+    # Shopping List category management
+    # ------------------------------------------------------------------
+
+    async def _async_add_shopping_category(self, name: str) -> None:
+        """Add a category to the built-in shopping list."""
+        if not isinstance(self, ShoppingListTodoListEntity):
+            raise ServiceValidationError("Categories can only be added to the Shopping List")
+        self.add_shopping_category(name)
+        await self.async_update_ha_state(force_refresh=True)
+
+    # ------------------------------------------------------------------
     # Assignment
     # ------------------------------------------------------------------
 
@@ -1032,16 +1068,51 @@ class ShoppingListTodoListEntity(BetterTodoListEntity):
         # the hard-coded DEFAULT_SHOPPING_LIST_NAME constant.
         self._attr_name = None
 
-        saved_overrides = (
-            config_entry.options.get(CONF_SHOPPING_CATEGORY_OVERRIDES, {})
-            if config_entry is not None
-            else {}
+        options = config_entry.options if config_entry is not None else {}
+        self._custom_categories: list[str] = list(
+            options.get(CONF_SHOPPING_CUSTOM_CATEGORIES, [])
         )
+        # Keep categories used by older items available in the picker.
+        for todo in calendar.todos:
+            _, _, category, _, _ = _decode_description_structured(todo.description)
+            if category and category not in self.shopping_categories:
+                self._custom_categories.append(category)
+        saved_overrides = options.get(CONF_SHOPPING_CATEGORY_OVERRIDES, {})
         self._shopping_category_overrides: dict[str, str] = {
             str(product): str(category)
             for product, category in saved_overrides.items()
-            if category in SHOPPING_CATEGORIES
+            if category in self.shopping_categories
         }
+
+    @property
+    def shopping_categories(self) -> list[str]:
+        """Return the category catalog in display order."""
+        return [*SHOPPING_CATEGORIES, *self._custom_categories]
+
+    def add_shopping_category(self, name: str) -> None:
+        """Validate and persist a category, including while it is empty."""
+        name = name.strip()
+        if not name or len(name) > 60 or re.search(r"[\[\]\x00-\x1f\x7f]", name):
+            raise ServiceValidationError(
+                "Use a category name of 1–60 characters without brackets or control characters"
+            )
+
+        def key(category: str) -> str:
+            return _normalize_product_name(category) or category.casefold()
+
+        name_key = key(name)
+        if any(name_key == key(category) for category in self.shopping_categories):
+            raise ServiceValidationError("This category already exists")
+        categories = [*self._custom_categories, name]
+        if self._config_entry is not None:
+            self.hass.config_entries.async_update_entry(
+                self._config_entry,
+                options={
+                    **self._config_entry.options,
+                    CONF_SHOPPING_CUSTOM_CATEGORIES: categories,
+                },
+            )
+        self._custom_categories = categories
 
     def _category_for_product(self, product_name: str) -> str:
         """Use a learned correction before falling back to keyword matching."""
@@ -1053,7 +1124,7 @@ class ShoppingListTodoListEntity(BetterTodoListEntity):
     def _remember_product_category(self, product_name: str, category: str) -> None:
         """Persist a user's category correction for future matching products."""
         normalized = _normalize_product_name(product_name)
-        if not normalized or category not in SHOPPING_CATEGORIES:
+        if not normalized or category not in self.shopping_categories:
             return
         if self._shopping_category_overrides.get(normalized) == category:
             return
@@ -1063,6 +1134,7 @@ class ShoppingListTodoListEntity(BetterTodoListEntity):
                 self._config_entry,
                 options={
                     **self._config_entry.options,
+                    CONF_SHOPPING_CUSTOM_CATEGORIES: list(self._custom_categories),
                     CONF_SHOPPING_CATEGORY_OVERRIDES: dict(
                         self._shopping_category_overrides
                     ),
@@ -1074,9 +1146,10 @@ class ShoppingListTodoListEntity(BetterTodoListEntity):
         quantity, unit, category, _repeat, notes = _decode_description_structured(
             item.description
         )
+        quantity, unit = _shopping_quantity_parts(quantity, unit)
         category_mode = _description_tag(item.description, DESC_TAG_CATEGORY_MODE)
         manual_category = (
-            category if category_mode == "manual" and category in SHOPPING_CATEGORIES else None
+            category if category_mode == "manual" and category in self.shopping_categories else None
         )
         return dataclasses.replace(
             item,
@@ -1136,12 +1209,12 @@ class ShoppingListTodoListEntity(BetterTodoListEntity):
     async def async_update_todo_item(self, item: TodoItem) -> None:
         """Re-categorize a product whenever its name or details change."""
         category = _description_tag(item.description, DESC_TAG_CATEGORY)
+        await super().async_update_todo_item(self._normalize_item(item))
         if (
             category
             and _description_tag(item.description, DESC_TAG_CATEGORY_MODE) == "manual"
         ):
             self._remember_product_category(item.summary or "", category)
-        await super().async_update_todo_item(self._normalize_item(item))
 
     async def _async_set_task_recurrence(
         self, item: str, rrule: str | None = None

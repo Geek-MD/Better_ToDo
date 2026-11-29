@@ -20,6 +20,7 @@ from custom_components.better_todo.const import (
     CONF_COMPLETED_CLEANUP_ENABLED,
     CONF_COMPLETED_RETENTION_MONTHS,
     CONF_SHOPPING_CATEGORY_OVERRIDES,
+    CONF_SHOPPING_CUSTOM_CATEGORIES,
     CONF_STORAGE_KEY,
 )
 from custom_components.better_todo.todo import (
@@ -511,7 +512,7 @@ async def test_shopping_item_stores_quantity_category_and_no_due_date(
     await entity.async_create_todo_item(TodoItem(
         summary="Leche entera",
         due=datetime.date(2026, 12, 1),
-        description="[quantity:2] [unit:L]",
+        description="[quantity:2 L]",
         status=TodoItemStatus.NEEDS_ACTION,
     ))
 
@@ -519,10 +520,12 @@ async def test_shopping_item_stores_quantity_category_and_no_due_date(
     assert item.due is None
     assert entity.extra_state_attributes["task_details"][item.uid] == {
         "quantity": "2 L",
+        "quantity_value": "2",
         "unit": "L",
         "category": "dairy_eggs",
     }
     assert entity.extra_state_attributes["shopping_categories"][-1] == "other"
+    assert "[quantity:2] [unit:L]" in item.description
 
 
 @pytest.mark.asyncio
@@ -587,6 +590,38 @@ async def test_shopping_list_learns_manual_product_category(
     assert saved_options[CONF_SHOPPING_CATEGORY_OVERRIDES] == {
         "leche entera": "produce"
     }
+
+
+@pytest.mark.asyncio
+async def test_custom_shopping_categories_survive_reload_and_are_learned(tmp_path, mock_hass):
+    """An empty category persists and can later become a learned destination."""
+    entry = SimpleNamespace(options={CONF_COMPLETED_RETENTION_MONTHS: 3})
+    mock_hass.config_entries.async_update_entry.side_effect = (
+        lambda entry, *, options: setattr(entry, "options", options)
+    )
+    entity = _make_shopping_entity(tmp_path, mock_hass, entry)
+    await entity._async_add_shopping_category("  Feria local  ")
+    assert entry.options[CONF_SHOPPING_CUSTOM_CATEGORIES] == ["Feria local"]
+    assert entry.options[CONF_COMPLETED_RETENTION_MONTHS] == 3
+
+    entity = _make_shopping_entity(tmp_path, mock_hass, entry)
+    assert "Feria local" in entity.extra_state_attributes["shopping_categories"]
+    with pytest.raises(ServiceValidationError, match="already exists"):
+        await entity._async_add_shopping_category("FÉRIA LOCAL")
+    with pytest.raises(ServiceValidationError, match="without brackets"):
+        await entity._async_add_shopping_category("Feria [local]")
+
+    await entity.async_create_todo_item(TodoItem(summary="Manzanas"))
+    item = entity._attr_todo_items[0]
+    await entity.async_update_todo_item(replace(
+        item, description="[quantity:2] [category:Feria local] [category_mode:manual]"
+    ))
+    assert entity.extra_state_attributes["task_details"][item.uid]["category"] == "Feria local"
+
+    entity = _make_shopping_entity(tmp_path, mock_hass, entry)
+    await entity.async_create_todo_item(TodoItem(summary="MANZANAS"))
+    item = entity._attr_todo_items[0]
+    assert entity.extra_state_attributes["task_details"][item.uid]["category"] == "Feria local"
 
 
 # ---------------------------------------------------------------------------
