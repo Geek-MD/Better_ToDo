@@ -29,7 +29,7 @@
   function _definePanel() {
     // Keep this release's tags separate from older bundles already registered
     // by Home Assistant in the same browser tab.
-    if (customElements.get("better-todo-panel-v0102")) return;
+    if (customElements.get("better-todo-panel-v0103")) return;
 
     const LitElement = _getLitElementBase();
     if (!LitElement) return;
@@ -1332,7 +1332,7 @@
       }
     }
 
-    customElements.define("better-todo-task-dialog-v0102", BetterTodoTaskDialog);
+    customElements.define("better-todo-task-dialog-v0103", BetterTodoTaskDialog);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoTaskList
@@ -1515,7 +1515,7 @@
       }
 
       _dialog() {
-        return this.shadowRoot?.querySelector("better-todo-task-dialog-v0102");
+        return this.shadowRoot?.querySelector("better-todo-task-dialog-v0103");
       }
 
       _openCreate() {
@@ -1722,14 +1722,14 @@
               : html`<p role="status">${this._itemsError ? _boardText(this.hass)[9] : loading}</p>`)
             : (this._card || html`<p role="status">${loading}</p>`)}
           ${this._actionError ? html`<p role="alert">${this._actionError}</p>` : ""}
-          <better-todo-task-dialog-v0102
+          <better-todo-task-dialog-v0103
             .hass=${this.hass}
             .entityId=${this.entityId}
             .supportsAssignment=${own}
             .users=${this._users}
             .usersError=${this._usersError}
             @item-saved=${() => this._fetchItems()}
-          ></better-todo-task-dialog-v0102>
+          ></better-todo-task-dialog-v0103>
         `;
       }
 
@@ -1794,11 +1794,11 @@
       }
     }
 
-    customElements.define("better-todo-task-list-v0102", BetterTodoTaskList);
+    customElements.define("better-todo-task-list-v0103", BetterTodoTaskList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoShoppingList
-    // Displays shopping-list items in content-sized category cards.
+    // Displays shopping-list items in a four-column category grid.
     // ═══════════════════════════════════════════════════════════════════════════
     class BetterTodoShoppingList extends LitElement {
       static get properties() {
@@ -2192,13 +2192,14 @@
 
       static get styles() {
         return [_boardStyles, css`
-          .shopping-categories { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+          .shopping-categories {
+            display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+            grid-auto-flow: row; gap: 12px; align-items: start;
+          }
           .shopping-category {
-            flex: 0 1 auto; inline-size: max-content; min-inline-size: min(100%, 12rem);
-            max-inline-size: min(100%, 24rem); box-sizing: border-box;
+            min-inline-size: 0; box-sizing: border-box;
             border-radius: 16px; background: var(--bt-neutral); border: 1px solid var(--bt-border);
           }
-          .shopping-category:has(.editing) { min-inline-size: min(100%, 20rem); }
           .shopping-category h2 { display: flex; align-items: center; gap: 8px; font-size: 1.1rem; margin: 0; padding: 12px; overflow-wrap: anywhere; }
           ul { list-style: none; margin: 0; padding: 8px; display: grid; gap: 8px; }
           li { display: flex; align-items: center; gap: 6px; padding: 4px; background: var(--bt-surface); border-radius: 10px; border: 1px solid var(--bt-border); }
@@ -2225,7 +2226,7 @@
       }
     }
 
-    customElements.define("better-todo-shopping-list-v0102", BetterTodoShoppingList);
+    customElements.define("better-todo-shopping-list-v0103", BetterTodoShoppingList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoPanel
@@ -2566,15 +2567,15 @@
             </aside>
             <main class="workspace">
               ${this._selectedEntityId ? isShopping ? html`
-                <better-todo-shopping-list-v0102 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-shopping-list-v0103 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-shopping-list-v0102>
+                </better-todo-shopping-list-v0103>
               ` : html`
-                <better-todo-task-list-v0102 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-task-list-v0103 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-task-list-v0102>
+                </better-todo-task-list-v0103>
               ` : html`<p>${this.hass?.localize("ui.panel.todo.no_lists") || "No lists found."}</p>`}
             </main>
             ${this._renderListSettings()}
@@ -2676,7 +2677,7 @@
       }
     }
 
-    customElements.define("better-todo-panel-v0102", BetterTodoPanel);
+    customElements.define("better-todo-panel-v0103", BetterTodoPanel);
   }
 
   // ── Registration entry point ────────────────────────────────────────────────
