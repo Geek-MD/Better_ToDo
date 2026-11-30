@@ -47,6 +47,14 @@
     }
   },
   "services": {
+    "rename_shopping_category": {
+      "name": "Rename shopping category",
+      "description": "Changes the name of a category in the built-in Shopping List.",
+      "fields": {
+        "category": {"name": "Category ID"},
+        "name": {"name": "New name"}
+      }
+    },
     "add_shopping_category": {
       "name": "Add shopping category",
       "description": "Creates a custom category in the built-in Shopping List.",

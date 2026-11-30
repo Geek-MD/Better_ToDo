@@ -47,6 +47,14 @@
     }
   },
   "services": {
+    "rename_shopping_category": {
+      "name": "Renommer une catégorie de courses",
+      "description": "Modifie le nom d’une catégorie de la liste de courses.",
+      "fields": {
+        "category": {"name": "Identifiant de la catégorie"},
+        "name": {"name": "Nouveau nom"}
+      }
+    },
     "set_task_recurrence": {
       "name": "Définir la récurrence d'une tâche",
       "description": "Définit ou supprime une règle de récurrence RRULE iCalendar sur une tâche spécifique. Lorsqu'une tâche récurrente est terminée, elle avance automatiquement à la prochaine date d'échéance.",

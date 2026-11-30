@@ -47,6 +47,14 @@
     }
   },
   "services": {
+    "rename_shopping_category": {
+      "name": "Einkaufskategorie umbenennen",
+      "description": "Ändert den Namen einer Kategorie in der Einkaufsliste.",
+      "fields": {
+        "category": {"name": "Kategorie-ID"},
+        "name": {"name": "Neuer Name"}
+      }
+    },
     "set_task_recurrence": {
       "name": "Aufgabenwiederholung festlegen",
       "description": "Setzt oder entfernt eine iCalendar-RRULE-Wiederholungsregel für eine bestimmte Aufgabe. Wenn eine wiederkehrende Aufgabe abgeschlossen wird, springt sie automatisch auf das nächste Fälligkeitsdatum.",

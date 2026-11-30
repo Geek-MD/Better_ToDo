@@ -10,6 +10,23 @@ add_shopping_category:
       selector:
         text:
 
+rename_shopping_category:
+  target:
+    entity:
+      integration: better_todo
+      domain: todo
+  fields:
+    category:
+      required: true
+      example: "produce"
+      selector:
+        text:
+    name:
+      required: true
+      example: "Fresh produce"
+      selector:
+        text:
+
 set_task_recurrence:
   target:
     entity:
