@@ -29,7 +29,7 @@
   function _definePanel() {
     // Keep this release's tags separate from older bundles already registered
     // by Home Assistant in the same browser tab.
-    if (customElements.get("better-todo-panel-v0103")) return;
+    if (customElements.get("better-todo-panel-v100")) return;
 
     const LitElement = _getLitElementBase();
     if (!LitElement) return;
@@ -111,36 +111,76 @@
 
     const _shoppingTranslations = {
       en: { product: "Product", quantity: "Quantity", unit: "Unit (optional)", add: "Add product",
-        category: "Category", addCategory: "Add category", categories: {
-        produce: "Fruit and vegetables", bakery: "Bakery", meat_seafood: "Meat and seafood",
+        category: "Category", addCategory: "Add category", editCategories: "Edit categories",
+        renameCategory: "Rename category", categoryName: "Category name",
+        duplicateCategory: "This category already exists.", categories: {
+        produce: "Fruit and vegetables", bakery: "Bakery", meat_seafood: "Meat",
+        seafood: "Seafood", deli: "Deli and prepared foods",
+        plant_based: "Plant-based", grains_legumes: "Grains and legumes",
+        canned_jarred: "Canned and jarred foods", condiments_spices: "Condiments and spices",
+        baking: "Baking supplies", breakfast: "Breakfast foods",
+        snacks_sweets: "Snacks and sweets", coffee_tea: "Coffee and tea",
+        health: "Health and supplements", baby: "Baby",
         dairy_eggs: "Dairy and eggs", pantry: "Pantry", frozen: "Frozen foods",
         beverages: "Beverages", household: "Household", personal_care: "Personal care",
         pets: "Pets", other: "Other",
       } },
       es: { product: "Producto", quantity: "Cantidad", unit: "Unidad (opcional)", add: "Añadir producto",
-        category: "Categoría", addCategory: "Añadir categoría", categories: {
-        produce: "Frutas y verduras", bakery: "Panadería", meat_seafood: "Carnes y pescados",
+        category: "Categoría", addCategory: "Añadir categoría", editCategories: "Editar categorías",
+        renameCategory: "Renombrar categoría", categoryName: "Nombre de la categoría",
+        duplicateCategory: "Ya existe una categoría con ese nombre.", categories: {
+        produce: "Frutas y verduras", bakery: "Panadería", meat_seafood: "Carnes",
+        seafood: "Pescados y mariscos", deli: "Fiambres y comidas preparadas",
+        plant_based: "Productos vegetales", grains_legumes: "Cereales y legumbres",
+        canned_jarred: "Conservas", condiments_spices: "Condimentos y especias",
+        baking: "Repostería", breakfast: "Desayuno",
+        snacks_sweets: "Snacks y dulces", coffee_tea: "Café e infusiones",
+        health: "Salud y suplementos", baby: "Bebés",
         dairy_eggs: "Lácteos y huevos", pantry: "Despensa", frozen: "Congelados",
         beverages: "Bebidas", household: "Hogar y limpieza", personal_care: "Cuidado personal",
         pets: "Mascotas", other: "Otros",
       } },
       de: { product: "Produkt", quantity: "Menge", unit: "Einheit (optional)", add: "Produkt hinzufügen",
-        category: "Kategorie", addCategory: "Kategorie hinzufügen", categories: {
-        produce: "Obst und Gemüse", bakery: "Bäckerei", meat_seafood: "Fleisch und Fisch",
+        category: "Kategorie", addCategory: "Kategorie hinzufügen", editCategories: "Kategorien bearbeiten",
+        renameCategory: "Kategorie umbenennen", categoryName: "Kategoriename",
+        duplicateCategory: "Diese Kategorie ist bereits vorhanden.", categories: {
+        produce: "Obst und Gemüse", bakery: "Bäckerei", meat_seafood: "Fleisch",
+        seafood: "Fisch und Meeresfrüchte", deli: "Feinkost und Fertiggerichte",
+        plant_based: "Pflanzliche Produkte", grains_legumes: "Getreide und Hülsenfrüchte",
+        canned_jarred: "Konserven", condiments_spices: "Würzmittel und Gewürze",
+        baking: "Backzutaten", breakfast: "Frühstück",
+        snacks_sweets: "Snacks und Süßigkeiten", coffee_tea: "Kaffee und Tee",
+        health: "Gesundheit und Nahrungsergänzung", baby: "Baby",
         dairy_eggs: "Milchprodukte und Eier", pantry: "Vorrat", frozen: "Tiefkühlkost",
         beverages: "Getränke", household: "Haushalt", personal_care: "Körperpflege",
         pets: "Haustiere", other: "Sonstiges",
       } },
       fr: { product: "Produit", quantity: "Quantité", unit: "Unité (facultative)", add: "Ajouter un produit",
-        category: "Catégorie", addCategory: "Ajouter une catégorie", categories: {
-        produce: "Fruits et légumes", bakery: "Boulangerie", meat_seafood: "Viandes et poissons",
+        category: "Catégorie", addCategory: "Ajouter une catégorie", editCategories: "Modifier les catégories",
+        renameCategory: "Renommer la catégorie", categoryName: "Nom de la catégorie",
+        duplicateCategory: "Cette catégorie existe déjà.", categories: {
+        produce: "Fruits et légumes", bakery: "Boulangerie", meat_seafood: "Viandes",
+        seafood: "Poissons et fruits de mer", deli: "Charcuterie et plats préparés",
+        plant_based: "Produits végétaux", grains_legumes: "Céréales et légumineuses",
+        canned_jarred: "Conserves", condiments_spices: "Condiments et épices",
+        baking: "Ingrédients de pâtisserie", breakfast: "Petit-déjeuner",
+        snacks_sweets: "En-cas et confiseries", coffee_tea: "Café et thé",
+        health: "Santé et compléments", baby: "Bébé",
         dairy_eggs: "Produits laitiers et œufs", pantry: "Épicerie", frozen: "Surgelés",
         beverages: "Boissons", household: "Maison", personal_care: "Hygiène",
         pets: "Animaux", other: "Autres",
       } },
       pt: { product: "Produto", quantity: "Quantidade", unit: "Unidade (opcional)", add: "Adicionar produto",
-        category: "Categoria", addCategory: "Adicionar categoria", categories: {
-        produce: "Frutas e legumes", bakery: "Padaria", meat_seafood: "Carnes e peixes",
+        category: "Categoria", addCategory: "Adicionar categoria", editCategories: "Editar categorias",
+        renameCategory: "Renomear categoria", categoryName: "Nome da categoria",
+        duplicateCategory: "Já existe uma categoria com esse nome.", categories: {
+        produce: "Frutas e legumes", bakery: "Padaria", meat_seafood: "Carnes",
+        seafood: "Peixes e frutos do mar", deli: "Frios e pratos prontos",
+        plant_based: "Produtos vegetais", grains_legumes: "Grãos e leguminosas",
+        canned_jarred: "Conservas", condiments_spices: "Condimentos e especiarias",
+        baking: "Ingredientes para confeitaria", breakfast: "Café da manhã",
+        snacks_sweets: "Lanches e doces", coffee_tea: "Café e chá",
+        health: "Saúde e suplementos", baby: "Bebês",
         dairy_eggs: "Laticínios e ovos", pantry: "Despensa", frozen: "Congelados",
         beverages: "Bebidas", household: "Casa e limpeza", personal_care: "Cuidados pessoais",
         pets: "Animais", other: "Outros",
@@ -1332,7 +1372,7 @@
       }
     }
 
-    customElements.define("better-todo-task-dialog-v0103", BetterTodoTaskDialog);
+    customElements.define("better-todo-task-dialog-v100", BetterTodoTaskDialog);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoTaskList
@@ -1515,7 +1555,7 @@
       }
 
       _dialog() {
-        return this.shadowRoot?.querySelector("better-todo-task-dialog-v0103");
+        return this.shadowRoot?.querySelector("better-todo-task-dialog-v100");
       }
 
       _openCreate() {
@@ -1722,14 +1762,14 @@
               : html`<p role="status">${this._itemsError ? _boardText(this.hass)[9] : loading}</p>`)
             : (this._card || html`<p role="status">${loading}</p>`)}
           ${this._actionError ? html`<p role="alert">${this._actionError}</p>` : ""}
-          <better-todo-task-dialog-v0103
+          <better-todo-task-dialog-v100
             .hass=${this.hass}
             .entityId=${this.entityId}
             .supportsAssignment=${own}
             .users=${this._users}
             .usersError=${this._usersError}
             @item-saved=${() => this._fetchItems()}
-          ></better-todo-task-dialog-v0103>
+          ></better-todo-task-dialog-v100>
         `;
       }
 
@@ -1794,7 +1834,7 @@
       }
     }
 
-    customElements.define("better-todo-task-list-v0103", BetterTodoTaskList);
+    customElements.define("better-todo-task-list-v100", BetterTodoTaskList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoShoppingList
@@ -1810,7 +1850,7 @@
           _actionError: { state: true },
           _itemsError: { state: true },
           _adding: { state: true },
-          _addingCategory: { state: true },
+          _editingCategories: { state: true },
           _saving: { state: true },
           _editingUid: { state: true },
           _editDraft: { state: true },
@@ -1883,7 +1923,7 @@
           this._pendingItems = new Set();
           this._actionError = "";
           this._adding = false;
-          this._addingCategory = false;
+          this._editingCategories = false;
           this._editingUid = "";
           this._editDraft = null;
           this._fetchItems();
@@ -1921,7 +1961,7 @@
       }
 
       async _showAdd() {
-        this._addingCategory = false;
+        this._editingCategories = false;
         this._adding = true;
         this._actionError = "";
         await this.updateComplete;
@@ -1930,24 +1970,33 @@
 
       async _showCategoryForm() {
         this._adding = false;
-        this._addingCategory = true;
+        this._editingCategories = true;
         this._actionError = "";
         await this.updateComplete;
-        this.shadowRoot.querySelector('.shopping-add input[name="category"]')?.focus();
+        this.shadowRoot.querySelector('.shopping-category-editor select')?.focus();
       }
 
-      async _addCategory(event) {
+      async _saveCategory(event, categoryLabels) {
         event.preventDefault();
-        const name = event.currentTarget.elements.namedItem("category").value.trim();
+        const form = event.currentTarget;
+        const category = form.elements.namedItem("category")?.value;
+        const name = form.elements.namedItem("name").value.trim();
         if (!name || this._saving) return;
+        const locale = this.hass?.locale?.language;
+        if ([...categoryLabels].some(([id, label]) => id !== category &&
+          name.localeCompare(label, locale, { sensitivity: "base" }) === 0)) {
+          this._actionError = _shoppingText(this.hass).duplicateCategory;
+          return;
+        }
         const entityId = this.entityId;
         this._saving = true;
         this._actionError = "";
         try {
-          await this.hass.callService("better_todo", "add_shopping_category", {
-            entity_id: entityId, name,
+          await this.hass.callService("better_todo",
+            category ? "rename_shopping_category" : "add_shopping_category", {
+            entity_id: entityId, name, ...(category ? { category } : {}),
           });
-          if (entityId === this.entityId) this._addingCategory = false;
+          if (entityId === this.entityId && !category) form.reset();
         } catch (err) {
           if (entityId === this.entityId) {
             this._actionError = err?.message || this.hass.localize("ui.common.error") || "Error";
@@ -1966,8 +2015,7 @@
         this._saving = true;
         this._actionError = "";
         try {
-          // Quantity is stored as interoperable description metadata. The
-          // Shopping List entity assigns the category from the product name.
+          // The Shopping List entity assigns the category and unit on creation.
           await this.hass.callService("todo", "add_item", {
             entity_id: entityId,
             item: summary,
@@ -2014,7 +2062,8 @@
               unit: unit ?? details.unit,
               category: nextCategory,
               notes: _parseDescriptionNotes(item.description),
-              manual: true,
+              manual: details.category_mode === "manual" ||
+                (category !== undefined && category !== (details.category || "other")),
             }),
           });
           if (entityId === this.entityId) {
@@ -2078,8 +2127,11 @@
         if (groups.has("")) categories.push("");
         // Append temporary drop targets so the dragged row keeps its DOM position.
         if (this._dragging) categories.push(...predefined.filter((category) => !groups.has(category)));
-        const categoryLabel = (key) => Object.hasOwn(shoppingText.categories, key)
-          ? shoppingText.categories[key] : key || text[8];
+        const labels = attributes.shopping_category_labels || {};
+        const categoryLabel = (key) => Object.hasOwn(labels, key)
+          ? labels[key] : (Object.hasOwn(shoppingText.categories, key)
+            ? shoppingText.categories[key] : key || text[8]);
+        const categoryLabels = new Map(predefined.map((key) => [key, categoryLabel(key)]));
 
         return html`
           ${_boardHeading(this.hass, this.entityId, this.hideCompleted,
@@ -2088,20 +2140,37 @@
             this.canConfigure ? () => this.dispatchEvent(new Event("configure-list")) : null,
             shoppingText.add, html`
               <button type="button" class="board-button" ?disabled=${unavailable || this._saving}
-                @click=${this._showCategoryForm}>${shoppingText.addCategory}</button>
+                aria-expanded=${String(Boolean(this._editingCategories))}
+                @click=${() => {
+                  if (this._editingCategories) this._editingCategories = false;
+                  else this._showCategoryForm();
+                }}>${shoppingText.editCategories}</button>
             `)}
-          ${this._addingCategory ? html`
-            <form class="shopping-add" @submit=${this._addCategory}>
-              <input name="category" aria-label=${shoppingText.category}
-                placeholder=${shoppingText.category} required maxlength="60" ?disabled=${this._saving}>
-              <button type="submit" class="board-button primary" ?disabled=${this._saving}>
-                ${shoppingText.addCategory}
-              </button>
-              <button type="button" class="board-button" ?disabled=${this._saving}
-                @click=${() => { this._addingCategory = false; }}>
-                ${this.hass.localize("ui.common.cancel") || "Cancel"}
-              </button>
-            </form>
+          ${this._editingCategories ? html`
+            <div class="shopping-category-editor">
+              <form class="shopping-add" @submit=${(event) => this._saveCategory(event, categoryLabels)}>
+                <select name="category" aria-label=${shoppingText.category} required ?disabled=${this._saving}
+                  @change=${({ currentTarget }) => {
+                    currentTarget.form.elements.namedItem("name").value =
+                      categoryLabels.get(currentTarget.value) || "";
+                  }}>
+                  <option value="">${shoppingText.category}</option>
+                  ${[...categoryLabels].map(([key, label]) => html`<option value=${key}>${label}</option>`)}
+                </select>
+                <input name="name" aria-label=${shoppingText.categoryName}
+                  placeholder=${shoppingText.categoryName} required maxlength="60" ?disabled=${this._saving}>
+                <button type="submit" class="board-button primary" ?disabled=${this._saving}>
+                  ${shoppingText.renameCategory}
+                </button>
+              </form>
+              <form class="shopping-add" @submit=${(event) => this._saveCategory(event, categoryLabels)}>
+                <input name="name" aria-label=${shoppingText.categoryName}
+                  placeholder=${shoppingText.categoryName} required maxlength="60" ?disabled=${this._saving}>
+                <button type="submit" class="board-button primary" ?disabled=${this._saving}>
+                  ${shoppingText.addCategory}
+                </button>
+              </form>
+            </div>
           ` : ""}
           ${this._adding ? html`
             <form class="shopping-add" @submit=${this._addItem}>
@@ -2224,7 +2293,11 @@
           .shopping-edit > input, .shopping-edit > select, .shopping-amount { grid-column: 1 / -1; }
           .shopping-amount { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 8px; }
           .shopping-add { display: flex; flex-wrap: wrap; gap: 8px; margin-block-end: 12px; }
-          .shopping-add input, .shopping-edit input, .shopping-edit select {
+          .shopping-category-editor {
+            padding: 12px; margin-block-end: 12px; border-radius: 12px; background: var(--bt-neutral);
+          }
+          .shopping-category-editor .shopping-add:last-child { margin-block-end: 0; }
+          .shopping-add input, .shopping-add select, .shopping-edit input, .shopping-edit select {
             flex: 1 1 140px; min-width: 0; border: 1px solid var(--bt-border);
             border-radius: 10px; background: var(--bt-surface); color: inherit;
             padding: 8px 12px; font: inherit;
@@ -2236,7 +2309,7 @@
       }
     }
 
-    customElements.define("better-todo-shopping-list-v0103", BetterTodoShoppingList);
+    customElements.define("better-todo-shopping-list-v100", BetterTodoShoppingList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoPanel
@@ -2577,15 +2650,15 @@
             </aside>
             <main class="workspace">
               ${this._selectedEntityId ? isShopping ? html`
-                <better-todo-shopping-list-v0103 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-shopping-list-v100 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-shopping-list-v0103>
+                </better-todo-shopping-list-v100>
               ` : html`
-                <better-todo-task-list-v0103 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-task-list-v100 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-task-list-v0103>
+                </better-todo-task-list-v100>
               ` : html`<p>${this.hass?.localize("ui.panel.todo.no_lists") || "No lists found."}</p>`}
             </main>
             ${this._renderListSettings()}
@@ -2687,7 +2760,7 @@
       }
     }
 
-    customElements.define("better-todo-panel-v0103", BetterTodoPanel);
+    customElements.define("better-todo-panel-v100", BetterTodoPanel);
   }
 
   // ── Registration entry point ────────────────────────────────────────────────

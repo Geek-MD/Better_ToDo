@@ -47,6 +47,14 @@
     }
   },
   "services": {
+    "rename_shopping_category": {
+      "name": "Renombrar categoría de compras",
+      "description": "Cambia el nombre de una categoría de la lista de compras.",
+      "fields": {
+        "category": {"name": "ID de la categoría"},
+        "name": {"name": "Nombre nuevo"}
+      }
+    },
     "set_task_assignee": {
       "name": "Asignar tarea",
       "description": "Asigna una tarea a un usuario de Home Assistant. Omite el ID del usuario para quitar la asignación.",

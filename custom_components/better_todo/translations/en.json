@@ -47,6 +47,14 @@
     }
   },
   "services": {
+    "rename_shopping_category": {
+      "name": "Rename shopping category",
+      "description": "Changes the name of a category in the built-in Shopping List.",
+      "fields": {
+        "category": {"name": "Category ID"},
+        "name": {"name": "New name"}
+      }
+    },
     "set_task_assignee": {
       "name": "Set task assignee",
       "description": "Assigns a task to a Home Assistant user. Omit the user ID to clear the assignment.",

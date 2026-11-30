@@ -8,6 +8,7 @@ CONF_COMPLETED_CLEANUP_ENABLED = "completed_cleanup_enabled"
 CONF_COMPLETED_RETENTION_MONTHS = "completed_retention_months"
 CONF_SHOPPING_CATEGORY_OVERRIDES = "shopping_category_overrides"
 CONF_SHOPPING_CUSTOM_CATEGORIES = "shopping_custom_categories"
+CONF_SHOPPING_CATEGORY_LABELS = "shopping_category_labels"
 DEFAULT_COMPLETED_RETENTION_MONTHS = 1
 
 STORAGE_PATH = ".storage/better_todo.{key}.ics"
@@ -21,12 +22,24 @@ SHOPPING_CATEGORIES = (
     "produce",
     "bakery",
     "meat_seafood",
+    "seafood",
+    "deli",
     "dairy_eggs",
+    "plant_based",
     "pantry",
+    "grains_legumes",
+    "canned_jarred",
+    "condiments_spices",
+    "baking",
+    "breakfast",
+    "snacks_sweets",
     "frozen",
     "beverages",
+    "coffee_tea",
     "household",
     "personal_care",
+    "health",
+    "baby",
     "pets",
     "other",
 )

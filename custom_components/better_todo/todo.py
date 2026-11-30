@@ -64,6 +64,7 @@ from .const import (
     ATTR_UNIT,
     CONF_COMPLETED_CLEANUP_ENABLED,
     CONF_COMPLETED_RETENTION_MONTHS,
+    CONF_SHOPPING_CATEGORY_LABELS,
     CONF_SHOPPING_CATEGORY_OVERRIDES,
     CONF_SHOPPING_CUSTOM_CATEGORIES,
     DATA_DEFAULT_LIST_ADDED,
@@ -90,11 +91,69 @@ _ASSIGNEE_CATEGORY_PREFIX = "better-todo-assignee:"
 # Ordered from the most specific groups to the broadest. Product names are
 # normalized before matching, so accented and mixed-case names work too.
 _SHOPPING_CATEGORY_KEYWORDS: dict[str, tuple[str, ...]] = {
+    "frozen": (
+        "congelado", "congelada", "congelados", "congeladas", "helado", "hielo",
+        "frozen", "ice cream", "surgeles", "glace", "tiefkuhl", "eis", "sorvete",
+    ),
+    "canned_jarred": (
+        "en conserva", "en lata", "enlatado", "enlatados", "conserva", "conservas",
+        "mermelada", "aceitunas", "canned", "jarred", "jam", "olives", "konserve", "geleia",
+    ),
+    "baby": (
+        "panal", "panales", "papilla", "formula infantil", "toallitas de bebe",
+        "diaper", "diapers", "baby wipes", "baby food", "infant formula",
+        "windeln", "lingettes bebe", "fraldas",
+    ),
+    "plant_based": (
+        "tofu", "tempeh", "seitan", "leche vegetal", "leche de soya", "leche de soja",
+        "leche de almendras", "leche de avena", "bebida vegetal", "oat milk",
+        "soy milk", "almond milk", "plant based", "lait vegetal", "hafermilch",
+        "leite vegetal",
+    ),
+    "deli": (
+        "jamon", "salame", "salami", "mortadela", "embutido", "fiambre", "sandwich",
+        "comida preparada", "deli", "cold cuts", "ham", "charcuterie", "aufschnitt", "presunto",
+    ),
+    "seafood": (
+        "pescado", "salmon", "atun", "marisco", "mariscos", "camaron", "camarones",
+        "merluza", "reineta", "fish", "seafood", "shrimp", "tuna", "poisson",
+        "crevettes", "fisch", "peixe",
+    ),
+    "health": (
+        "vitamina", "vitaminas", "suplemento", "protector solar", "curitas",
+        "termometro", "vitamins", "supplements", "bandages", "sunscreen",
+        "sonnencreme", "pansements",
+    ),
+    "snacks_sweets": (
+        "snack", "snacks", "galleta", "galletas", "papas fritas", "chocolate",
+        "chocolates", "caramelo", "gomitas", "mani", "cookies", "chips", "candy",
+        "popcorn", "biscuits", "schokolade", "biscoito",
+    ),
+    "coffee_tea": (
+        "cafe", "te", "infusion", "mate", "coffee", "tea", "kaffee", "cha",
+    ),
+    "breakfast": (
+        "cereal", "cereales", "granola", "avena", "muesli", "oatmeal", "oats", "haferflocken",
+    ),
+    "condiments_spices": (
+        "ketchup", "mayonesa", "mostaza", "pimienta", "oregano", "comino", "vinagre",
+        "sal", "especia", "especias", "mustard", "mayonnaise", "pepper", "vinegar",
+        "seasoning", "spices", "senf", "moutarde",
+    ),
+    "baking": (
+        "harina", "azucar", "levadura", "polvo de hornear", "bicarbonato",
+        "flour", "sugar", "yeast", "baking powder", "farine", "mehl", "farinha",
+    ),
+    "beverages": (
+        "agua", "jugo", "zumo", "bebida", "refresco", "gaseosa", "cerveza", "vino",
+        "water", "juice", "soda", "beer", "wine", "boisson", "biere", "eau",
+        "getrank", "wasser", "bier", "suco", "refrigerante",
+    ),
     "produce": (
         "fruta", "frutas", "verdura", "verduras", "manzana", "manzanas", "platano", "banana",
         "naranja", "limon", "tomate", "lechuga", "cebolla", "papa", "patata",
         "zanahoria", "palta", "aguacate", "fruit", "vegetable", "apple", "orange",
-        "lemon", "lettuce", "onion", "potato", "carrot", "avocado", "legume",
+        "lemon", "lettuce", "onion", "potato", "carrot", "avocado",
         "obst", "gemuse",
     ),
     "bakery": (
@@ -103,23 +162,13 @@ _SHOPPING_CATEGORY_KEYWORDS: dict[str, tuple[str, ...]] = {
         "padaria", "bolo",
     ),
     "meat_seafood": (
-        "carne", "pollo", "pavo", "cerdo", "vacuno", "hamburguesa", "pescado",
-        "salmon", "atun", "marisco", "meat", "chicken", "turkey", "pork", "beef",
-        "fish", "seafood", "viande", "poisson", "fleisch", "fisch", "frango", "peixe",
+        "carne", "pollo", "pavo", "cerdo", "vacuno", "hamburguesa",
+        "meat", "chicken", "turkey", "pork", "beef", "viande", "fleisch", "frango",
     ),
     "dairy_eggs": (
         "leche", "queso", "yogur", "yogurt", "mantequilla", "huevo", "huevos",
         "crema", "milk", "cheese", "butter", "egg", "eggs", "lait", "fromage",
         "oeuf", "milch", "kase", "ei", "eier", "queijo", "ovo", "ovos",
-    ),
-    "frozen": (
-        "congelado", "congelados", "helado", "hielo", "frozen", "ice cream",
-        "surgeles", "glace", "tiefkuhl", "eis", "congelados", "sorvete",
-    ),
-    "beverages": (
-        "agua", "jugo", "zumo", "bebida", "refresco", "gaseosa", "cerveza", "vino",
-        "water", "juice", "soda", "beer", "wine", "boisson", "biere", "eau",
-        "getrank", "wasser", "bier", "suco", "refrigerante",
     ),
     "household": (
         "detergente", "lavaloza", "limpiador", "cloro", "esponja", "servilleta",
@@ -137,12 +186,30 @@ _SHOPPING_CATEGORY_KEYWORDS: dict[str, tuple[str, ...]] = {
         "pet", "dog food", "cat food", "cat litter", "chien", "chat", "tierfutter",
         "hundefutter", "katzenfutter", "racao",
     ),
+    "grains_legumes": (
+        "arroz", "pasta", "fideo", "fideos", "quinoa", "lenteja", "lentejas",
+        "poroto", "porotos", "garbanzo", "garbanzos", "rice", "beans", "lentils",
+        "chickpeas", "legume", "riz", "reis", "feijao",
+    ),
     "pantry": (
-        "arroz", "pasta", "fideo", "harina", "azucar", "sal", "aceite", "cereal",
-        "avena", "cafe", "te", "lenteja", "poroto", "garbanzo", "conserva", "salsa",
-        "rice", "flour", "sugar", "oil", "coffee", "tea", "beans", "lentils", "sauce",
-        "riz", "farine", "sucre", "huile", "reis", "mehl", "zucker", "kaffee",
-        "farinha", "acucar", "feijao",
+        "aceite", "salsa", "miel", "oil", "sauce", "honey", "huile", "sucre", "zucker", "acucar",
+    ),
+}
+
+_SHOPPING_UNIT_KEYWORDS = {
+    "L": (
+        "leche", "milk", "lait", "milch", "leite", "agua", "water", "wasser",
+        "jugo", "zumo", "juice", "suco", "aceite", "oil", "huile", "vinagre",
+        "vinegar", "vino", "wine", "cerveza", "beer", "caldo",
+    ),
+    "kg": (
+        "arroz", "rice", "harina", "flour", "azucar", "sugar", "papas", "patatas",
+        "potatoes", "carne", "meat", "beef", "pollo", "chicken", "pescado", "fish",
+        "salmon", "camarones", "shrimp",
+    ),
+    "g": (
+        "queso", "cheese", "fromage", "queijo", "mantequilla", "butter", "jamon", "ham",
+        "salame", "salami",
     ),
 }
 
@@ -157,13 +224,28 @@ def _normalize_product_name(value: str) -> str:
     )
 
 
+def _shopping_match(
+    product_name: str, rules: dict[str, tuple[str, ...]], fallback: str
+) -> str:
+    """Return the first matching group using whole words or phrases."""
+    normalized = f" {_normalize_product_name(product_name)} "
+    for group, keywords in rules.items():
+        if any(f" {keyword} " in normalized for keyword in keywords):
+            return group
+    return fallback
+
+
 def _shopping_category_for_product(product_name: str) -> str:
     """Choose one predefined Shopping List category for a product name."""
-    normalized = _normalize_product_name(product_name)
-    for category, keywords in _SHOPPING_CATEGORY_KEYWORDS.items():
-        if any(re.search(rf"\b{re.escape(keyword)}\b", normalized) for keyword in keywords):
-            return category
-    return "other"
+    return _shopping_match(product_name, _SHOPPING_CATEGORY_KEYWORDS, "other")
+
+
+def _shopping_unit_for_product(product_name: str) -> str:
+    """Suggest a purchase unit for a new product."""
+    category = _shopping_category_for_product(product_name)
+    if category in {"canned_jarred", "baby", "pets", "personal_care", "household"}:
+        return "u"
+    return _shopping_match(product_name, _SHOPPING_UNIT_KEYWORDS, "u")
 
 
 def _completion_expired(
@@ -492,6 +574,11 @@ async def async_setup_entry(
         "_async_add_shopping_category",
     )
     platform.async_register_entity_service(
+        "rename_shopping_category",
+        {vol.Required("category"): cv.string, vol.Required("name"): cv.string},
+        "_async_rename_shopping_category",
+    )
+    platform.async_register_entity_service(
         "set_task_assignee",
         {
             vol.Required(ATTR_ITEM): cv.string,
@@ -717,6 +804,8 @@ class BetterTodoListEntity(TodoListEntity):
         if isinstance(self, ShoppingListTodoListEntity):
             attrs["better_todo_shopping_list"] = True
             attrs["shopping_categories"] = self.shopping_categories
+            if self.shopping_category_labels:
+                attrs["shopping_category_labels"] = self.shopping_category_labels
         else:
             attrs["task_assignees"] = assignees
         if recurrence:
@@ -966,6 +1055,13 @@ class BetterTodoListEntity(TodoListEntity):
         self.add_shopping_category(name)
         await self.async_update_ha_state(force_refresh=True)
 
+    async def _async_rename_shopping_category(self, category: str, name: str) -> None:
+        """Rename a Shopping List category without changing its identifier."""
+        if not isinstance(self, ShoppingListTodoListEntity):
+            raise ServiceValidationError("Categories can only be edited on the Shopping List")
+        self.rename_shopping_category(category, name)
+        await self.async_update_ha_state(force_refresh=True)
+
     # ------------------------------------------------------------------
     # Assignment
     # ------------------------------------------------------------------
@@ -1072,6 +1168,9 @@ class ShoppingListTodoListEntity(BetterTodoListEntity):
         self._custom_categories: list[str] = list(
             options.get(CONF_SHOPPING_CUSTOM_CATEGORIES, [])
         )
+        self._category_labels: dict[str, str] = dict(
+            options.get(CONF_SHOPPING_CATEGORY_LABELS, {})
+        )
         # Keep categories used by older items available in the picker.
         for todo in calendar.todos:
             _, _, category, _, _ = _decode_description_structured(todo.description)
@@ -1087,10 +1186,15 @@ class ShoppingListTodoListEntity(BetterTodoListEntity):
     @property
     def shopping_categories(self) -> list[str]:
         """Return the category catalog in display order."""
-        return [*SHOPPING_CATEGORIES, *self._custom_categories]
+        return list(dict.fromkeys((*SHOPPING_CATEGORIES, *self._custom_categories)))
 
-    def add_shopping_category(self, name: str) -> None:
-        """Validate and persist a category, including while it is empty."""
+    @property
+    def shopping_category_labels(self) -> dict[str, str]:
+        """Return names chosen by the user for existing category identifiers."""
+        return dict(self._category_labels)
+
+    def _validate_shopping_category_name(self, name: str, exclude: str | None = None) -> str:
+        """Trim and validate a category label."""
         name = name.strip()
         if not name or len(name) > 60 or re.search(r"[\[\]\x00-\x1f\x7f]", name):
             raise ServiceValidationError(
@@ -1101,8 +1205,16 @@ class ShoppingListTodoListEntity(BetterTodoListEntity):
             return _normalize_product_name(category) or category.casefold()
 
         name_key = key(name)
-        if any(name_key == key(category) for category in self.shopping_categories):
+        if any(
+            name_key in (key(category), key(self._category_labels.get(category, category)))
+            for category in self.shopping_categories if category != exclude
+        ):
             raise ServiceValidationError("This category already exists")
+        return name
+
+    def add_shopping_category(self, name: str) -> None:
+        """Validate and persist a category, including while it is empty."""
+        name = self._validate_shopping_category_name(name)
         categories = [*self._custom_categories, name]
         if self._config_entry is not None:
             self.hass.config_entries.async_update_entry(
@@ -1113,6 +1225,22 @@ class ShoppingListTodoListEntity(BetterTodoListEntity):
                 },
             )
         self._custom_categories = categories
+
+    def rename_shopping_category(self, category: str, name: str) -> None:
+        """Save a category label while preserving products and learned assignments."""
+        if category not in self.shopping_categories:
+            raise ServiceValidationError("This category does not exist")
+        name = self._validate_shopping_category_name(name, exclude=category)
+        labels = {**self._category_labels, category: name}
+        if self._config_entry is not None:
+            self.hass.config_entries.async_update_entry(
+                self._config_entry,
+                options={
+                    **self._config_entry.options,
+                    CONF_SHOPPING_CATEGORY_LABELS: labels,
+                },
+            )
+        self._category_labels = labels
 
     def _category_for_product(self, product_name: str) -> str:
         """Use a learned correction before falling back to keyword matching."""
@@ -1141,12 +1269,15 @@ class ShoppingListTodoListEntity(BetterTodoListEntity):
                 },
             )
 
-    def _normalize_item(self, item: TodoItem) -> TodoItem:
+    def _normalize_item(self, item: TodoItem, *, suggest_unit: bool = False) -> TodoItem:
         """Remove deadlines and assign the product's predefined category."""
         quantity, unit, category, _repeat, notes = _decode_description_structured(
             item.description
         )
         quantity, unit = _shopping_quantity_parts(quantity, unit)
+        if suggest_unit:
+            quantity = quantity or "1"
+            unit = unit or _shopping_unit_for_product(item.summary or "")
         category_mode = _description_tag(item.description, DESC_TAG_CATEGORY_MODE)
         manual_category = (
             category if category_mode == "manual" and category in self.shopping_categories else None
@@ -1203,8 +1334,8 @@ class ShoppingListTodoListEntity(BetterTodoListEntity):
         await super().async_added_to_hass()
 
     async def async_create_todo_item(self, item: TodoItem) -> None:
-        """Create a categorized product with its optional quantity."""
-        await super().async_create_todo_item(self._normalize_item(item))
+        """Create a categorized product with a suggested unit when omitted."""
+        await super().async_create_todo_item(self._normalize_item(item, suggest_unit=True))
 
     async def async_update_todo_item(self, item: TodoItem) -> None:
         """Re-categorize a product whenever its name or details change."""

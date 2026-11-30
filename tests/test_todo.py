@@ -19,6 +19,7 @@ from custom_components.better_todo.const import (
     ATTR_NOTES,
     CONF_COMPLETED_CLEANUP_ENABLED,
     CONF_COMPLETED_RETENTION_MONTHS,
+    CONF_SHOPPING_CATEGORY_LABELS,
     CONF_SHOPPING_CATEGORY_OVERRIDES,
     CONF_SHOPPING_CUSTOM_CATEGORIES,
     CONF_STORAGE_KEY,
@@ -493,6 +494,14 @@ async def test_setup_entry_adds_default_shopping_list_once(tmp_path, mock_hass) 
         ("2 botellas de leche", "dairy_eggs"),
         ("Papel higiénico", "household"),
         ("Cat food", "pets"),
+        ("Camarones congelados", "frozen"),
+        ("Atún en lata", "canned_jarred"),
+        ("Salmón", "seafood"),
+        ("Leche de avena", "plant_based"),
+        ("Pañales", "baby"),
+        ("Harina de arroz", "baking"),
+        ("Pasta dental", "personal_care"),
+        ("Jugo de naranja", "beverages"),
         ("Algo totalmente nuevo", "other"),
     ],
 )
@@ -557,6 +566,32 @@ async def test_renaming_shopping_item_moves_it_to_new_category(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("product", "description", "unit"),
+    [
+        ("Leche entera", "[quantity:2]", "L"),
+        ("Arroz", "[quantity:2]", "kg"),
+        ("Queso", "[quantity:2]", "g"),
+        ("Huevos", "[quantity:2]", "u"),
+        ("Agua mineral", "[quantity:2] [unit:mL]", "mL"),
+    ],
+)
+async def test_new_shopping_units_are_suggested_and_can_be_cleared(
+    tmp_path: Path, mock_hass, product: str, description: str, unit: str
+) -> None:
+    entity = _make_shopping_entity(tmp_path, mock_hass)
+    await entity.async_create_todo_item(TodoItem(summary=product, description=description))
+    item = entity._attr_todo_items[0]
+    assert entity.extra_state_attributes["task_details"][item.uid]["unit"] == unit
+
+    await entity.async_update_todo_item(replace(item, description="[quantity:3] [unit:oz]"))
+    assert entity.extra_state_attributes["task_details"][item.uid]["unit"] == "oz"
+    item = entity._attr_todo_items[0]
+    await entity.async_update_todo_item(replace(item, description="[quantity:3]"))
+    assert "unit" not in entity.extra_state_attributes["task_details"][item.uid]
+
+
+@pytest.mark.asyncio
 async def test_shopping_list_learns_manual_product_category(
     tmp_path: Path, mock_hass
 ) -> None:
@@ -618,7 +653,18 @@ async def test_custom_shopping_categories_survive_reload_and_are_learned(tmp_pat
     ))
     assert entity.extra_state_attributes["task_details"][item.uid]["category"] == "Feria local"
 
+    await entity._async_rename_shopping_category("Feria local", "Mercado")
+    await entity._async_rename_shopping_category("produce", "Vegetales frescos")
+    labels = {"Feria local": "Mercado", "produce": "Vegetales frescos"}
+    assert entry.options[CONF_SHOPPING_CATEGORY_LABELS] == labels
+    assert entity.extra_state_attributes["task_details"][item.uid]["category"] == "Feria local"
+    with pytest.raises(ServiceValidationError, match="already exists"):
+        await entity._async_rename_shopping_category("produce", "MÉRCADO")
+    with pytest.raises(ServiceValidationError, match="does not exist"):
+        await entity._async_rename_shopping_category("unknown-category", "Nueva")
+
     entity = _make_shopping_entity(tmp_path, mock_hass, entry)
+    assert entity.extra_state_attributes["shopping_category_labels"] == labels
     await entity.async_create_todo_item(TodoItem(summary="MANZANAS"))
     item = entity._attr_todo_items[0]
     assert entity.extra_state_attributes["task_details"][item.uid]["category"] == "Feria local"

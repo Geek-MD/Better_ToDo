@@ -35,13 +35,13 @@ function loadPanel(globals = {}) {
     ...globals,
   });
   assert.equal(elements.get("better-todo-panel"), legacy);
-  assert.ok(elements.has("better-todo-panel-v0103"));
+  assert.ok(elements.has("better-todo-panel-v100"));
   return elements;
 }
 
 test("only Better ToDo task lists offer assignment, even without state attributes", () => {
   const elements = loadPanel();
-  const list = new (elements.get("better-todo-task-list-v0103"))();
+  const list = new (elements.get("better-todo-task-list-v100"))();
   list.hass = {
     states: { "todo.home": { attributes: {} } },
     entities: {
@@ -60,7 +60,7 @@ test("only Better ToDo task lists offer assignment, even without state attribute
 
 test("shopping products include a quantity and only occupied categories are shown", async () => {
   const elements = loadPanel();
-  const list = new (elements.get("better-todo-shopping-list-v0103"))();
+  const list = new (elements.get("better-todo-shopping-list-v100"))();
   const categoryStyles = list.constructor.styles.map((style) => style.cssText).join("\n");
   assert.match(categoryStyles, /container: shopping-list \/ inline-size/);
   assert.match(categoryStyles, /\.shopping-categories\s*\{\s*display: grid; grid-template-columns: minmax\(0, 1fr\);\s*grid-auto-flow: row/);
@@ -97,6 +97,7 @@ test("shopping products include a quantity and only occupied categories are show
 
   const content = renderContent(list.render());
   assert.match(content, /Frutas y verduras/);
+  assert.match(content, /Editar categorías/);
   assert.match(content, /Otros/);
   assert.doesNotMatch(content, /Panadería/);
   assert.match(content, /Manzanas <small>\(2\) kg<\/small><\/button>/);
@@ -133,13 +134,26 @@ test("shopping products include a quantity and only occupied categories are show
       value: name === "summary" ? "Leche" : "2",
     }) } },
   });
-  list._addingCategory = true;
+  list._editingCategories = true;
+  list.hass.states[list.entityId].attributes.shopping_category_labels = { produce: "Vegetales frescos" };
   assert.match(renderContent(list.render()), /name="category"/);
-  await list._addCategory({
+  assert.match(renderContent(list.render()), /<option value=produce>Vegetales frescos<\/option>/);
+  assert.match(renderContent(list.render()), /Renombrar categoría[\s\S]*Añadir categoría/);
+  let reset = false;
+  const categoryEvent = (fields) => ({
     preventDefault() {},
-    currentTarget: { elements: { namedItem: () => ({ value: "  A granel  " }) } },
+    currentTarget: {
+      elements: { namedItem: (key) => Object.hasOwn(fields, key) ? { value: fields[key] } : null },
+      reset() { reset = true; },
+    },
   });
-  assert.equal(list._addingCategory, false);
+  const labels = new Map([["produce", "Vegetales frescos"]]);
+  await list._saveCategory(categoryEvent({ name: "Vegetales frescos" }), labels);
+  assert.match(list._actionError, /Ya existe/);
+  await list._saveCategory(categoryEvent({ name: "  A granel  " }), labels);
+  assert.ok(reset);
+  await list._saveCategory(categoryEvent({ category: "produce", name: "Verdulería" }), labels);
+  assert.equal(list._editingCategories, true);
   assert.deepEqual(calls, [
     ["todo", "update_item", {
       entity_id: "todo.shopping", item: "apple", rename: "Manzanas verdes",
@@ -154,6 +168,9 @@ test("shopping products include a quantity and only occupied categories are show
     }],
     ["better_todo", "add_shopping_category", {
       entity_id: "todo.shopping", name: "A granel",
+    }],
+    ["better_todo", "rename_shopping_category", {
+      entity_id: "todo.shopping", category: "produce", name: "Verdulería",
     }],
   ]);
 });
@@ -171,7 +188,7 @@ test("deadline sections and list progress use the same local seven-day window", 
     static now() { return now; }
   }
   const elements = loadPanel({ Date: Clock });
-  const list = new (elements.get("better-todo-task-list-v0103"))();
+  const list = new (elements.get("better-todo-task-list-v100"))();
   list.entityId = "todo.home";
   list.hass = {
     locale: { language: "es", time_zone: "server" },
@@ -237,7 +254,7 @@ test("the visible board refresh timer targets an exact upcoming deadline", () =>
     clearTimeout() {},
     setTimeout(callback, delay) { delays.push(delay); },
   });
-  const list = new (elements.get("better-todo-task-list-v0103"))();
+  const list = new (elements.get("better-todo-task-list-v100"))();
   list.isConnected = true;
   list.entityId = "todo.home";
   list.hass = { states: { "todo.home": { attributes: { task_assignees: {} } } } };
@@ -252,7 +269,7 @@ test("the visible board refresh timer targets an exact upcoming deadline", () =>
 
 test("create, reassign and clear an assignee with the appropriate service", async () => {
   const elements = loadPanel();
-  const dialog = new (elements.get("better-todo-task-dialog-v0103"))();
+  const dialog = new (elements.get("better-todo-task-dialog-v100"))();
   const calls = [];
   dialog.entityId = "todo.home";
   dialog.supportsAssignment = true;
@@ -289,7 +306,7 @@ test("create, reassign and clear an assignee with the appropriate service", asyn
 
 test("administrators can edit Better ToDo list settings and retry a failed save", async () => {
   const elements = loadPanel();
-  const panel = new (elements.get("better-todo-panel-v0103"))();
+  const panel = new (elements.get("better-todo-panel-v100"))();
   const calls = [];
   let open = false;
   let fail = true;
