@@ -29,7 +29,7 @@
   function _definePanel() {
     // Keep this release's tags separate from older bundles already registered
     // by Home Assistant in the same browser tab.
-    if (customElements.get("better-todo-panel-v100")) return;
+    if (customElements.get("better-todo-panel-v110")) return;
 
     const LitElement = _getLitElementBase();
     if (!LitElement) return;
@@ -350,8 +350,143 @@
       });
     }
 
+    // Keep drag sessions scoped to their board, including touch gestures.
+    class BoardDrag {
+      constructor(view, move) {
+        this.view = view;
+        this.move = move;
+      }
+
+      start(event, item, disabled) {
+        if (disabled || this.pointerId !== undefined || !event.dataTransfer) {
+          event.preventDefault();
+          return;
+        }
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData("application/x-better-todo-item", item.uid);
+        this.view._dragging = item.uid;
+      }
+
+      over(event) {
+        if (!this.view._dragging || this.pointerId !== undefined ||
+          event.currentTarget.hasAttribute("data-drop-disabled")) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
+        this.markTarget(event.currentTarget);
+      }
+
+      leave(event) {
+        if (this.target === event.currentTarget && !event.currentTarget.contains(event.relatedTarget)) {
+          this.markTarget(null);
+        }
+      }
+
+      drop(event) {
+        if (!this.view._dragging || this.pointerId !== undefined ||
+          event.currentTarget.hasAttribute("data-drop-disabled")) return;
+        event.preventDefault();
+        if (event.dataTransfer.getData("application/x-better-todo-item") === this.view._dragging) {
+          return this.finish(event.currentTarget);
+        }
+        this.reset();
+      }
+
+      markTarget(target) {
+        if (this.target === target) return;
+        this.target?.removeAttribute("data-drag-over");
+        this.target = target;
+        target?.setAttribute("data-drag-over", "");
+      }
+
+      finish(target) {
+        const uid = this.view._dragging;
+        this.reset();
+        if (uid && target) return this.move(uid, target.dataset.dropTarget);
+      }
+
+      reset() {
+        this.markTarget(null);
+        if (this.scrollFrame !== undefined) cancelAnimationFrame(this.scrollFrame);
+        this.scrollFrame = undefined;
+        this.scrollContainer = undefined;
+        const handle = this.handle;
+        const pointerId = this.pointerId;
+        this.handle = undefined;
+        this.pointerId = undefined;
+        this.view._dragging = "";
+        if (handle?.hasPointerCapture(pointerId)) handle.releasePointerCapture(pointerId);
+      }
+
+      touchTarget(x, y) {
+        return this.view.shadowRoot.elementFromPoint(x, y)
+          ?.closest("[data-drop-target]:not([data-drop-disabled])");
+      }
+
+      scrollNearEdge(x, y) {
+        if (this.scrollFrame !== undefined) cancelAnimationFrame(this.scrollFrame);
+        this.scrollFrame = undefined;
+        this.markTarget(this.touchTarget(x, y));
+        // The empty destinations can make the panel scrollable after pointerdown.
+        const scroller = this.scrollContainer ||= this.findScrollContainer();
+        const viewport = scroller?.ownerDocument.documentElement.clientHeight;
+        if (!viewport) return;
+        const bounds = scroller.getBoundingClientRect();
+        const top = scroller === scroller.ownerDocument.scrollingElement ? 0 : Math.max(0, bounds.top);
+        const bottom = Math.min(viewport, bounds.bottom);
+        const step = y < top + 48 ? -12 : y > bottom - 48 ? 12 : 0;
+        if (step) {
+          this.scrollFrame = requestAnimationFrame(() => {
+            const previous = scroller.scrollTop;
+            scroller.scrollTop += step;
+            if (scroller.scrollTop !== previous) this.scrollNearEdge(x, y);
+            else this.scrollFrame = undefined;
+          });
+        }
+      }
+
+      findScrollContainer() {
+        for (let node = this.view; node; node = node.parentElement || node.getRootNode().host) {
+          if (node.scrollHeight > node.clientHeight &&
+            /^(auto|scroll)$/.test(getComputedStyle(node).overflowY)) return node;
+        }
+        return this.view.ownerDocument.scrollingElement;
+      }
+
+      handleFor(item, disabled) {
+        if (disabled) return "";
+        const language = this.view.hass?.locale?.language?.split("-")[0];
+        const title = { en: "Drag to move", es: "Arrastrar para mover", de: "Zum Verschieben ziehen",
+          fr: "Glisser pour déplacer", pt: "Arrastar para mover" };
+        return html`<span class="drag-handle" aria-hidden="true" title=${title[language] || title.en}
+          @pointerdown=${(event) => {
+            if (event.pointerType === "mouse" || !event.isPrimary || this.view._dragging) return;
+            this.handle = event.currentTarget;
+            this.pointerId = event.pointerId;
+            this.handle.setPointerCapture(event.pointerId);
+            this.view._dragging = item.uid;
+          }}
+          @pointermove=${(event) => {
+            if (event.pointerId === this.pointerId) this.scrollNearEdge(event.clientX, event.clientY);
+          }}
+          @pointerup=${(event) => {
+            if (event.pointerId === this.pointerId) return this.finish(this.touchTarget(event.clientX, event.clientY));
+          }}
+          @lostpointercapture=${(event) => {
+            if (event.pointerId === this.pointerId) this.reset();
+          }}>⠿</span>`;
+      }
+    }
+
     const _boardStyles = css`
       :host { display: block; min-width: 0; }
+      [data-drop-target][data-drag-over] { outline: 2px solid var(--bt-accent); outline-offset: -2px; }
+      .drag-handle {
+        display: inline-grid; place-items: center; min-width: 24px; min-height: 36px;
+        color: var(--bt-muted); cursor: grab; touch-action: none; user-select: none;
+      }
+      [draggable="true"] { cursor: grab; }
+      .drag-handle:active, [draggable="true"]:active { cursor: grabbing; }
+      @media (pointer: coarse) { .drag-handle { min-width: 36px; min-height: 44px; } }
       .board-heading, .board-actions, .progress-meter { display: flex; align-items: center; gap: 12px; }
       .board-heading { flex-wrap: wrap; justify-content: space-between; margin-block-end: 18px; }
       .board-heading h1 { font-size: clamp(1.8rem, 4vw, 3.2rem); line-height: 1.05; margin: 0; overflow-wrap: anywhere; }
@@ -1372,7 +1507,7 @@
       }
     }
 
-    customElements.define("better-todo-task-dialog-v100", BetterTodoTaskDialog);
+    customElements.define("better-todo-task-dialog-v110", BetterTodoTaskDialog);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoTaskList
@@ -1393,6 +1528,7 @@
           _users:   { state: true },
           _usersError: { state: true },
           _actionError: { state: true },
+          _dragging: { state: true },
         };
       }
 
@@ -1410,6 +1546,7 @@
         this._actionError = "";
         this._usersSequence = 0;
         this._pendingItems = new Set();
+        this._drag = new BoardDrag(this, (uid, assignee) => this._moveTaskToColumn(uid, assignee));
         this._refreshDeadlines = () => {
           this.requestUpdate();
           this._scheduleDeadlineRefresh();
@@ -1429,6 +1566,7 @@
       disconnectedCallback() {
         super.disconnectedCallback();
         document.removeEventListener("visibilitychange", this._refreshDeadlines);
+        this._drag.reset();
         clearTimeout(this._deadlineTimer);
         _stopItemSubscription(this);
         this._fetchSequence++;
@@ -1498,6 +1636,7 @@
           this._actionError = "";
           this._usersSequence++;
           this._pendingItems = new Set();
+          this._drag.reset();
           if (!this._supportsAssignment) this._setupCoreCard();
         }
         if (changedProps.has("entityId") ||
@@ -1555,7 +1694,7 @@
       }
 
       _dialog() {
-        return this.shadowRoot?.querySelector("better-todo-task-dialog-v100");
+        return this.shadowRoot?.querySelector("better-todo-task-dialog-v110");
       }
 
       _openCreate() {
@@ -1603,6 +1742,17 @@
           this.hass.callService("todo", "remove_item", data));
       }
 
+      _moveTaskToColumn(uid, assignee) {
+        if (!this._supportsAssignment || this._unavailable ||
+          (assignee && !this._users.some(({ id }) => id === assignee))) return;
+        const item = this._items.find((candidate) => candidate.uid === uid);
+        if (!item || (this._assignments?.[uid] || "") === assignee) return;
+        return this._runTaskAction(item, (data) =>
+          this.hass.callService("better_todo", "set_task_assignee", {
+            ...data, user_id: assignee || null,
+          }));
+      }
+
       _moveTaskUp(item, previousItem) {
         const preceding = this._items[this._items.findIndex(({ uid }) => uid === previousItem.uid) - 1];
         return this._runTaskAction(item, ({ entity_id }) =>
@@ -1643,7 +1793,7 @@
         return { formatter, now, today: _calendarDay(formatter, now), timeZone };
       }
 
-      _renderAssignmentColumn(title, items, index, deadlineContext) {
+      _renderAssignmentColumn(assignee, title, items, index, deadlineContext) {
         const L = (key, fallback) => this.hass?.localize(key) || fallback;
         const completed = this.hideCompleted ? [] : items.filter(_isComplete);
         const sections = new Map(_dueSections.map((section) => [section, []]));
@@ -1663,7 +1813,9 @@
           const recurrence = rrule && _parseRrule(rrule).preset;
           const disabled = this._unavailable || this._pendingItems.has(item.uid);
           return html`
-            <li class="task-row ${done ? "completed" : ""}">
+            <li class="task-row ${done ? "completed" : ""}" .draggable=${!disabled}
+              @dragstart=${(event) => this._drag.start(event, item, disabled)}
+              @dragend=${() => this._drag.reset()}>
               ${_taskCheck(item, disabled, () => this._toggleTask(item))}
               <button type="button" class="task-summary" ?disabled=${disabled} @click=${() => this._openEdit(item)}>
                 <span class="task-title">${item.summary}</span>
@@ -1685,6 +1837,7 @@
                 ` : ""}
               </button>
               <div class="row-actions">
+                ${this._drag.handleFor(item, disabled)}
                 ${previousItem ? html`
                   <button type="button" aria-label=${moveUp} title=${moveUp} ?disabled=${disabled}
                     @click=${() => this._moveTaskUp(item, previousItem)}>${_icon("arrowUp")}</button>
@@ -1696,7 +1849,12 @@
           `;
         };
         return html`
-          <section class="assignment-column ${index ? (index % 2 ? "lilac" : "peach") : ""}" aria-label=${title}>
+          <section class="assignment-column ${index ? (index % 2 ? "lilac" : "peach") : ""}" aria-label=${title}
+            data-drop-target=${assignee}
+            ?data-drop-disabled=${Boolean(assignee && !this._users.some(({ id }) => id === assignee))}
+            @dragover=${(event) => this._drag.over(event)}
+            @dragleave=${(event) => this._drag.leave(event)}
+            @drop=${(event) => this._drag.drop(event)}>
             <h2>
               ${index ? html`<span class="avatar" aria-hidden="true">${Array.from(title.trim())[0]?.toLocaleUpperCase(locale)}</span>`
                 : _icon("inbox")}
@@ -1732,12 +1890,19 @@
           groups.get(assignee).push(item);
         }
         const names = new Map(this._users.map((user) => [user.id, user.name]));
-        const columns = [...groups].map(([id, items]) => [names.get(id) || unavailableUser, items]);
-        columns.sort(([a], [b]) => a.localeCompare(b, this.hass.locale?.language));
+        const columns = [...groups].map(([id, items]) => [id, names.get(id) || unavailableUser, items]);
+        columns.sort(([, a], [, b]) => a.localeCompare(b, this.hass.locale?.language));
+        // Append empty assignees without moving the dragged row in the DOM.
+        if (this._dragging) {
+          for (const { id, name } of this._users) {
+            if (!groups.has(id)) columns.push([id, name, []]);
+          }
+        }
         return html`
           <div class="assignment-columns">
-            ${this._renderAssignmentColumn(unassigned, unassignedItems, 0, deadlineContext)}
-            ${columns.map(([name, items], index) => this._renderAssignmentColumn(name, items, index + 1, deadlineContext))}
+            ${this._renderAssignmentColumn("", unassigned, unassignedItems, 0, deadlineContext)}
+            ${columns.map(([id, name, items], index) =>
+              this._renderAssignmentColumn(id, name, items, index + 1, deadlineContext))}
           </div>
         `;
       }
@@ -1762,14 +1927,14 @@
               : html`<p role="status">${this._itemsError ? _boardText(this.hass)[9] : loading}</p>`)
             : (this._card || html`<p role="status">${loading}</p>`)}
           ${this._actionError ? html`<p role="alert">${this._actionError}</p>` : ""}
-          <better-todo-task-dialog-v100
+          <better-todo-task-dialog-v110
             .hass=${this.hass}
             .entityId=${this.entityId}
             .supportsAssignment=${own}
             .users=${this._users}
             .usersError=${this._usersError}
             @item-saved=${() => this._fetchItems()}
-          ></better-todo-task-dialog-v100>
+          ></better-todo-task-dialog-v110>
         `;
       }
 
@@ -1834,7 +1999,7 @@
       }
     }
 
-    customElements.define("better-todo-task-list-v100", BetterTodoTaskList);
+    customElements.define("better-todo-task-list-v110", BetterTodoTaskList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoShoppingList
@@ -1869,7 +2034,7 @@
         this._fetchSequence = 0;
         this._editingUid = "";
         this._editDraft = null;
-        this._dragging = false;
+        this._drag = new BoardDrag(this, (uid, category) => this._moveProductToCategory(uid, category));
       }
 
       connectedCallback() {
@@ -1883,6 +2048,7 @@
       disconnectedCallback() {
         super.disconnectedCallback();
         _stopItemSubscription(this);
+        this._drag.reset();
         this._fetchSequence++;
       }
 
@@ -1926,6 +2092,7 @@
           this._editingCategories = false;
           this._editingUid = "";
           this._editDraft = null;
+          this._drag.reset();
           this._fetchItems();
           return;
         }
@@ -2085,22 +2252,13 @@
         await this._updateShoppingItem(item, this._editDraft);
       }
 
-      _startDrag(event, item) {
-        this._draggedUid = item.uid;
-        this._dragging = true;
-        event.dataTransfer.effectAllowed = "move";
-        event.dataTransfer.setData("text/plain", item.uid);
-      }
-
-      async _dropInCategory(event, category) {
-        event.preventDefault();
-        const uid = event.dataTransfer.getData("text/plain") || this._draggedUid;
-        this._draggedUid = "";
-        this._dragging = false;
+      _moveProductToCategory(uid, category) {
+        if (this._saving || this._pendingItems.has(uid) ||
+          ["unknown", "unavailable"].includes(this.hass?.states[this.entityId]?.state)) return;
         const item = this._items.find((candidate) => candidate.uid === uid);
         const current = this.hass?.states[this.entityId]?.attributes?.task_details?.[uid]?.category;
         if (item && category && category !== current) {
-          await this._updateShoppingItem(item, { category });
+          return this._updateShoppingItem(item, { category });
         }
       }
 
@@ -2197,9 +2355,11 @@
               const items = groups.get(category) || [];
               const ordered = [...items.filter((item) => !_isComplete(item)), ...items.filter(_isComplete)];
               return html`
-                <section class="shopping-category"
-                  @dragover=${(event) => { event.preventDefault(); event.dataTransfer.dropEffect = "move"; }}
-                  @drop=${(event) => this._dropInCategory(event, category)}>
+                <section class="shopping-category" data-drop-target=${category}
+                  ?data-drop-disabled=${!category}
+                  @dragover=${(event) => this._drag.over(event)}
+                  @dragleave=${(event) => this._drag.leave(event)}
+                  @drop=${(event) => this._drag.drop(event)}>
                   <h2>${_icon("cartShopping")}
                     ${categoryLabel(category)}</h2>
                   <ul>${ordered.map((item) => {
@@ -2240,14 +2400,16 @@
                         </form>
                       </li>
                     `;
+                    const disabled = unavailable || this._saving || this._pendingItems.has(item.uid);
                     return html`
                       <li class=${_isComplete(item) ? "completed" : ""}
-                        .draggable=${!_isComplete(item) && !this._saving}
-                        @dragstart=${(event) => this._startDrag(event, item)}
-                        @dragend=${() => { this._dragging = false; this._draggedUid = ""; }}>
+                        .draggable=${!disabled}
+                        @dragstart=${(event) => this._drag.start(event, item, disabled)}
+                        @dragend=${() => this._drag.reset()}>
                         ${_taskCheck(item, unavailable || this._pendingItems.has(item.uid), () => this._toggle(item))}
                         <button type="button" class="shop-name" ?disabled=${this._saving}
                           @click=${() => this._editItem(item, detailsForItem)}>${item.summary}${quantity ? html` <small>(${quantity})${unit ? ` ${unit}` : ""}</small>` : ""}</button>
+                        ${this._drag.handleFor(item, disabled)}
                       </li>
                     `;
                   })}</ul>
@@ -2286,8 +2448,6 @@
           li small { color: var(--bt-muted); }
           .completed { background: var(--bt-neutral); }
           .completed .shop-name, .completed small { color: var(--bt-muted); text-decoration: line-through; }
-          li[draggable="true"] { cursor: grab; }
-          li[draggable="true"]:active { cursor: grabbing; }
           .editing { padding: 8px; }
           .shopping-edit { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 8px; width: 100%; }
           .shopping-edit > input, .shopping-edit > select, .shopping-amount { grid-column: 1 / -1; }
@@ -2309,7 +2469,7 @@
       }
     }
 
-    customElements.define("better-todo-shopping-list-v100", BetterTodoShoppingList);
+    customElements.define("better-todo-shopping-list-v110", BetterTodoShoppingList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoPanel
@@ -2650,15 +2810,15 @@
             </aside>
             <main class="workspace">
               ${this._selectedEntityId ? isShopping ? html`
-                <better-todo-shopping-list-v100 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-shopping-list-v110 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-shopping-list-v100>
+                </better-todo-shopping-list-v110>
               ` : html`
-                <better-todo-task-list-v100 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-task-list-v110 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-task-list-v100>
+                </better-todo-task-list-v110>
               ` : html`<p>${this.hass?.localize("ui.panel.todo.no_lists") || "No lists found."}</p>`}
             </main>
             ${this._renderListSettings()}
@@ -2760,7 +2920,7 @@
       }
     }
 
-    customElements.define("better-todo-panel-v100", BetterTodoPanel);
+    customElements.define("better-todo-panel-v110", BetterTodoPanel);
   }
 
   // ── Registration entry point ────────────────────────────────────────────────
