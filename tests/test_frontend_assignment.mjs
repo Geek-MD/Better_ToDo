@@ -11,6 +11,7 @@ class HTMLElement {}
 class LitElement extends HTMLElement {
   static ["_$litElement$"] = true;
   dispatchEvent() {}
+  requestUpdate() {}
 }
 
 function loadPanel(globals = {}) {
@@ -35,13 +36,13 @@ function loadPanel(globals = {}) {
     ...globals,
   });
   assert.equal(elements.get("better-todo-panel"), legacy);
-  assert.ok(elements.has("better-todo-panel-v100"));
+  assert.ok(elements.has("better-todo-panel-v110"));
   return elements;
 }
 
 test("only Better ToDo task lists offer assignment, even without state attributes", () => {
   const elements = loadPanel();
-  const list = new (elements.get("better-todo-task-list-v100"))();
+  const list = new (elements.get("better-todo-task-list-v110"))();
   list.hass = {
     states: { "todo.home": { attributes: {} } },
     entities: {
@@ -60,7 +61,7 @@ test("only Better ToDo task lists offer assignment, even without state attribute
 
 test("shopping products include a quantity and only occupied categories are shown", async () => {
   const elements = loadPanel();
-  const list = new (elements.get("better-todo-shopping-list-v100"))();
+  const list = new (elements.get("better-todo-shopping-list-v110"))();
   const categoryStyles = list.constructor.styles.map((style) => style.cssText).join("\n");
   assert.match(categoryStyles, /container: shopping-list \/ inline-size/);
   assert.match(categoryStyles, /\.shopping-categories\s*\{\s*display: grid; grid-template-columns: minmax\(0, 1fr\);\s*grid-auto-flow: row/);
@@ -106,9 +107,9 @@ test("shopping products include a quantity and only occupied categories are show
   assert.match(content, /Producto[\s\S]*Cantidad/);
   assert.match(content, /\.draggable=/);
 
-  list._startDrag({ dataTransfer: { effectAllowed: "", setData() {} } }, list._items[0]);
+  list._drag.start(dragEvent("bakery"), list._items[0], false);
   assert.match(renderContent(list.render()), /Panadería/);
-  list._dragging = false;
+  list._drag.reset();
 
   list._editItem(list._items[1], { category: "other", quantity_value: "1" });
   assert.equal(list._editDraft.unit, "");
@@ -123,10 +124,13 @@ test("shopping products include a quantity and only occupied categories are show
   await list._saveEdit({ preventDefault() {} }, list._items[0]);
 
   list._items = [{ uid: "apple", summary: "Manzanas", status: "needs_action" }];
-  await list._dropInCategory({
-    preventDefault() {},
-    dataTransfer: { getData: () => "apple" },
-  }, "other");
+  const productDrop = dragEvent("bakery");
+  await list._drag.drop(productDrop);
+  list._drag.start(productDrop, list._items[0], false);
+  list._drag.over(productDrop);
+  assert.equal(productDrop.currentTarget.highlighted, true);
+  await list._drag.drop(productDrop);
+  assert.equal(productDrop.currentTarget.highlighted, false);
 
   await list._addItem({
     preventDefault() {},
@@ -161,7 +165,7 @@ test("shopping products include a quantity and only occupied categories are show
     }],
     ["todo", "update_item", {
       entity_id: "todo.shopping", item: "apple",
-      description: "[quantity:2] [unit:kg] [category:other] [category_mode:manual]",
+      description: "[quantity:2] [unit:kg] [category:bakery] [category_mode:manual]",
     }],
     ["todo", "add_item", {
       entity_id: "todo.shopping", item: "Leche", description: "[quantity:2]",
@@ -173,6 +177,100 @@ test("shopping products include a quantity and only occupied categories are show
       entity_id: "todo.shopping", category: "produce", name: "Verdulería",
     }],
   ]);
+});
+
+function dragEvent(target) {
+  const payload = new Map();
+  return {
+    preventDefault() {},
+    currentTarget: {
+      dataset: { dropTarget: target },
+      hasAttribute() { return false; },
+      setAttribute() { this.highlighted = true; },
+      removeAttribute() { this.highlighted = false; },
+    },
+    dataTransfer: {
+      setData: (type, value) => payload.set(type, value),
+      getData: (type) => payload.get(type),
+    },
+  };
+}
+
+test("task drops assign and unassign by user ID, including empty columns", async () => {
+  const elements = loadPanel();
+  const list = new (elements.get("better-todo-task-list-v110"))();
+  const task = { uid: "a", summary: "Comprar flores", status: "needs_action" };
+  const attributes = { task_assignees: {} };
+  const calls = [];
+  list.entityId = "todo.home";
+  list._items = [task];
+  list._loading = false;
+  list._users = [{ id: "ana", name: "Ana" }];
+  list.hass = {
+    locale: { language: "es" },
+    localize: () => "",
+    states: { "todo.home": { entity_id: list.entityId, state: "1", attributes } },
+    entities: { "todo.home": { platform: "better_todo" } },
+    async callWS() { return { items: [task] }; },
+    async callService(domain, service, data) {
+      calls.push([domain, service, JSON.parse(JSON.stringify(data))]);
+      attributes.task_assignees = data.user_id ? { a: data.user_id } : {};
+    },
+  };
+  assert.doesNotMatch(renderContent(list.render()), /data-drop-target=ana/);
+  const assign = dragEvent("ana");
+  list._drag.start(assign, task, false);
+  assert.match(renderContent(list.render()), /data-drop-target=ana/);
+  await list._drag.drop(assign);
+
+  const same = dragEvent("ana");
+  list._drag.start(same, task, false);
+  await list._drag.drop(same);
+
+  const clear = dragEvent("");
+  list._drag.start(clear, task, false);
+  await list._drag.drop(clear);
+  assert.deepEqual(calls, [
+    ["better_todo", "set_task_assignee", { entity_id: "todo.home", item: "a", user_id: "ana" }],
+    ["better_todo", "set_task_assignee", { entity_id: "todo.home", item: "a", user_id: null }],
+  ]);
+});
+
+test("touch handles drop on the category under the pointer and cancel on capture loss", async () => {
+  const elements = loadPanel();
+  const list = new (elements.get("better-todo-shopping-list-v110"))();
+  const product = { uid: "a", summary: "Uvas" };
+  const moves = [];
+  list._moveProductToCategory = (uid, category) => moves.push([uid, category]);
+  list._drag.findScrollContainer = () => null;
+  const target = dragEvent("produce").currentTarget;
+  list.shadowRoot = { elementFromPoint: () => ({ closest: () => target }) };
+  let captured;
+  const pointer = {
+    pointerType: "touch", isPrimary: true, pointerId: 1, clientX: 100, clientY: 200,
+    currentTarget: {
+      setPointerCapture(id) { captured = id; },
+      hasPointerCapture(id) { return captured === id; },
+      releasePointerCapture() { captured = undefined; },
+    },
+  };
+  const [, down, move, up, lost] = list._drag.handleFor(product, false).values;
+  down(pointer);
+  move(pointer);
+  assert.equal(target.highlighted, true);
+  await up(pointer);
+  assert.equal(target.highlighted, false);
+  assert.equal(captured, undefined);
+  assert.deepEqual(moves, [["a", "produce"]]);
+
+  down(pointer);
+  move(pointer);
+  captured = undefined;
+  lost(pointer);
+  assert.equal(target.highlighted, false);
+  assert.equal(list._dragging, "");
+  await up(pointer);
+  assert.equal(moves.length, 1);
 });
 
 function renderContent(part) {
@@ -188,7 +286,7 @@ test("deadline sections and list progress use the same local seven-day window", 
     static now() { return now; }
   }
   const elements = loadPanel({ Date: Clock });
-  const list = new (elements.get("better-todo-task-list-v100"))();
+  const list = new (elements.get("better-todo-task-list-v110"))();
   list.entityId = "todo.home";
   list.hass = {
     locale: { language: "es", time_zone: "server" },
@@ -254,7 +352,7 @@ test("the visible board refresh timer targets an exact upcoming deadline", () =>
     clearTimeout() {},
     setTimeout(callback, delay) { delays.push(delay); },
   });
-  const list = new (elements.get("better-todo-task-list-v100"))();
+  const list = new (elements.get("better-todo-task-list-v110"))();
   list.isConnected = true;
   list.entityId = "todo.home";
   list.hass = { states: { "todo.home": { attributes: { task_assignees: {} } } } };
@@ -269,7 +367,7 @@ test("the visible board refresh timer targets an exact upcoming deadline", () =>
 
 test("create, reassign and clear an assignee with the appropriate service", async () => {
   const elements = loadPanel();
-  const dialog = new (elements.get("better-todo-task-dialog-v100"))();
+  const dialog = new (elements.get("better-todo-task-dialog-v110"))();
   const calls = [];
   dialog.entityId = "todo.home";
   dialog.supportsAssignment = true;
@@ -306,7 +404,7 @@ test("create, reassign and clear an assignee with the appropriate service", asyn
 
 test("administrators can edit Better ToDo list settings and retry a failed save", async () => {
   const elements = loadPanel();
-  const panel = new (elements.get("better-todo-panel-v100"))();
+  const panel = new (elements.get("better-todo-panel-v110"))();
   const calls = [];
   let open = false;
   let fail = true;

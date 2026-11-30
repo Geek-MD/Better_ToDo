@@ -22,7 +22,7 @@ A custom Home Assistant integration that provides a **local, file-based to-do li
 
 It builds on the built-in Local To-do integration. When you complete a recurring task, Better ToDo keeps the finished occurrence in the list and schedules the next one. [Local To-do documentation](https://www.home-assistant.io/integrations/local_todo)
 
-Version **1.0.0** adds a category editor, expands the Shopping List catalog to 23 predefined categories, and suggests a unit when you add a product. You can change or clear the unit in the product editor.
+Version **1.1.0** lets you drag shopping products between categories and tasks between assignee columns. Use the handle on each row on touchscreens. Empty destinations appear during the drag.
 
 ---
 
