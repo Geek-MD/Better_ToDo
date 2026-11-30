@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.10.3] - 2026-11-29
 
 ### Changed
-- Arrange Shopping List categories in four equal columns, filling rows from left to right.
+- Arrange Shopping List categories in one to four equal columns based on the available panel width, filling rows from left to right.
 
 ## [0.10.2] - 2026-11-28
 

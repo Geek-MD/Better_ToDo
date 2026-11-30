@@ -22,7 +22,7 @@ A custom Home Assistant integration that provides a **local, file-based to-do li
 
 It builds on the built-in Local To-do integration. When you complete a recurring task, Better ToDo keeps the finished occurrence in the list and schedules the next one. [Local To-do documentation](https://www.home-assistant.io/integrations/local_todo)
 
-Version **0.10.3** arranges Shopping List categories in a fixed four-column grid, filling from left to right and then continuing on the next row.
+Version **0.10.3** arranges Shopping List categories in one to four equal columns based on the available panel width, filling rows from left to right.
 
 ---
 

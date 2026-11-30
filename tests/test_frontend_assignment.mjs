@@ -62,9 +62,12 @@ test("shopping products include a quantity and only occupied categories are show
   const elements = loadPanel();
   const list = new (elements.get("better-todo-shopping-list-v0103"))();
   const categoryStyles = list.constructor.styles.map((style) => style.cssText).join("\n");
-  assert.match(categoryStyles, /grid-template-columns:\s*repeat\(4, minmax\(0, 1fr\)\)/);
-  assert.match(categoryStyles, /grid-auto-flow:\s*row/);
-  assert.doesNotMatch(categoryStyles, /\.shopping-categories\s*\{[^}]*display:\s*flex/);
+  assert.match(categoryStyles, /container: shopping-list \/ inline-size/);
+  assert.match(categoryStyles, /\.shopping-categories\s*\{\s*display: grid; grid-template-columns: minmax\(0, 1fr\);\s*grid-auto-flow: row/);
+  const breakpoints = [...categoryStyles.matchAll(
+    /@container shopping-list \(min-width: (\d+)px\)\s*\{\s*\.shopping-categories\s*\{\s*grid-template-columns: repeat\((\d+), minmax\(0, 1fr\)\)/g,
+  )].map(([, width, columns]) => [Number(width), Number(columns)]);
+  assert.deepEqual(breakpoints, [[400, 2], [620, 3], [840, 4]]);
   const calls = [];
   list.entityId = "todo.shopping";
   list._loading = false;

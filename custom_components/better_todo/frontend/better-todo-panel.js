@@ -1798,7 +1798,7 @@
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoShoppingList
-    // Displays shopping-list items in a four-column category grid.
+    // Displays shopping-list items in a responsive category grid.
     // ═══════════════════════════════════════════════════════════════════════════
     class BetterTodoShoppingList extends LitElement {
       static get properties() {
@@ -2192,9 +2192,19 @@
 
       static get styles() {
         return [_boardStyles, css`
+          :host { container: shopping-list / inline-size; }
           .shopping-categories {
-            display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+            display: grid; grid-template-columns: minmax(0, 1fr);
             grid-auto-flow: row; gap: 12px; align-items: start;
+          }
+          @container shopping-list (min-width: 400px) {
+            .shopping-categories { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+          }
+          @container shopping-list (min-width: 620px) {
+            .shopping-categories { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+          }
+          @container shopping-list (min-width: 840px) {
+            .shopping-categories { grid-template-columns: repeat(4, minmax(0, 1fr)); }
           }
           .shopping-category {
             min-inline-size: 0; box-sizing: border-box;
