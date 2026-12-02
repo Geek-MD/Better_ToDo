@@ -29,7 +29,7 @@
   function _definePanel() {
     // Keep this release's tags separate from older bundles already registered
     // by Home Assistant in the same browser tab.
-    if (customElements.get("better-todo-panel-v120")) return;
+    if (customElements.get("better-todo-panel-v130")) return;
 
     const LitElement = _getLitElementBase();
     if (!LitElement) return;
@@ -200,6 +200,25 @@
     };
     const _listSettingsText = (hass) =>
       _listSettingsTranslations[hass?.locale?.language?.split("-")[0]] || _listSettingsTranslations.en;
+
+    const _externalListLabels = {
+      en: ["Settings", "External lists", "Sync purchases", "Show in panel",
+        "Enabling sync imports pending items. Completing them in Better ToDo also completes them in the source.",
+        "Visibility is saved in this browser.", "No external lists found."],
+      es: ["Configuración", "Listas externas", "Sincronizar compras", "Mostrar en el panel",
+        "Al activar la sincronización se importan los ítems pendientes. Al marcarlos como hechos en Better ToDo, también se completan en su lista de origen.",
+        "La visibilidad se guarda en este navegador.", "No se encontraron listas externas."],
+      de: ["Einstellungen", "Externe Listen", "Einkäufe synchronisieren", "Im Panel anzeigen",
+        "Die Synchronisierung importiert offene Einträge. In Better ToDo erledigte Einträge werden auch in ihrer Quellliste erledigt.",
+        "Die Sichtbarkeit wird in diesem Browser gespeichert.", "Keine externen Listen gefunden."],
+      fr: ["Paramètres", "Listes externes", "Synchroniser les courses", "Afficher dans le panneau",
+        "La synchronisation importe les articles en attente. Les terminer dans Better ToDo les termine aussi dans la liste source.",
+        "La visibilité est enregistrée dans ce navigateur.", "Aucune liste externe trouvée."],
+      pt: ["Configurações", "Listas externas", "Sincronizar compras", "Mostrar no painel",
+        "A sincronização importa os itens pendentes. Concluí-los no Better ToDo também os conclui na lista de origem.",
+        "A visibilidade é salva neste navegador.", "Nenhuma lista externa encontrada."],
+    };
+    const _hiddenListsKey = "better-todo-hidden-external-lists";
 
     const _dueSections = ["overdue", "today", "soon", "scheduled", "pending"];
     const _dueLabels = {
@@ -1508,7 +1527,7 @@
       }
     }
 
-    customElements.define("better-todo-task-dialog-v120", BetterTodoTaskDialog);
+    customElements.define("better-todo-task-dialog-v130", BetterTodoTaskDialog);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoTaskList
@@ -1695,7 +1714,7 @@
       }
 
       _dialog() {
-        return this.shadowRoot?.querySelector("better-todo-task-dialog-v120");
+        return this.shadowRoot?.querySelector("better-todo-task-dialog-v130");
       }
 
       _openCreate() {
@@ -1928,14 +1947,14 @@
               : html`<p role="status">${this._itemsError ? _boardText(this.hass)[9] : loading}</p>`)
             : (this._card || html`<p role="status">${loading}</p>`)}
           ${this._actionError ? html`<p role="alert">${this._actionError}</p>` : ""}
-          <better-todo-task-dialog-v120
+          <better-todo-task-dialog-v130
             .hass=${this.hass}
             .entityId=${this.entityId}
             .supportsAssignment=${own}
             .users=${this._users}
             .usersError=${this._usersError}
             @item-saved=${() => this._fetchItems()}
-          ></better-todo-task-dialog-v120>
+          ></better-todo-task-dialog-v130>
         `;
       }
 
@@ -2000,7 +2019,7 @@
       }
     }
 
-    customElements.define("better-todo-task-list-v120", BetterTodoTaskList);
+    customElements.define("better-todo-task-list-v130", BetterTodoTaskList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoShoppingList
@@ -2470,7 +2489,7 @@
       }
     }
 
-    customElements.define("better-todo-shopping-list-v120", BetterTodoShoppingList);
+    customElements.define("better-todo-shopping-list-v130", BetterTodoShoppingList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoPanel
@@ -2498,6 +2517,8 @@
           _savingList: { state: true },
           _listError: { state: true },
           _listSettings: { state: true },
+          _externalLists: { state: true },
+          _hiddenLists: { state: true },
           _panelTheme: { state: true },
           _themePreview: { state: true },
         };
@@ -2512,6 +2533,14 @@
         this._savingList = false;
         this._listError = "";
         this._listSettings = null;
+        this._externalLists = null;
+        this._hiddenLists = new Set();
+        try {
+          const hidden = JSON.parse(localStorage.getItem(_hiddenListsKey));
+          if (Array.isArray(hidden)) this._hiddenLists = new Set(hidden);
+        } catch {
+          // Keep visibility controls usable without browser storage.
+        }
         this._panelTheme = "default";
         this._themePreview = null;
         try {
@@ -2569,6 +2598,142 @@
        *  To-do Shopping List (identified via the entity registry unique_id). */
       _isShoppingList(entityId) {
         return _isBetterTodoShoppingList(this.hass, entityId);
+      }
+
+      _getVisibleLists() {
+        return this._getTodoLists().filter((list) =>
+          !this._hiddenLists.has(list.entity_id)
+          || this._isShoppingList(list.entity_id)
+          || this.hass?.entities?.[list.entity_id]?.platform === "better_todo"
+        );
+      }
+
+      _openPanelSettings() {
+        this.shadowRoot.querySelector(".panel-settings").showModal();
+      }
+
+      _openSettingsSection(open) {
+        this.shadowRoot.querySelector(".panel-settings").close();
+        return open.call(this);
+      }
+
+      async _openExternalLists() {
+        const shopping = this._getTodoLists().find((list) => this._isShoppingList(list.entity_id));
+        if (!shopping || !this.hass?.user?.is_admin || this._externalLists) return;
+        const request = { entityId: shopping.entity_id, loading: true };
+        this._externalLists = request;
+        await this.updateComplete;
+        if (this._externalLists !== request) return;
+        this.shadowRoot.querySelector(".external-lists").showModal();
+        try {
+          const result = await this.hass.callWS({
+            type: "better_todo/list_settings", entity_id: request.entityId,
+          });
+          if (this._externalLists !== request) return;
+          const lists = [...result.external_lists].sort((a, b) =>
+            a.integration.localeCompare(b.integration) || a.name.localeCompare(b.name));
+          this._externalLists = {
+            entityId: request.entityId, lists,
+            enabled: new Set(lists.filter((list) => list.enabled).map((list) => list.entity_id)),
+            hidden: new Set(this._hiddenLists),
+          };
+        } catch {
+          if (this._externalLists === request) {
+            this._externalLists = { error: _listSettingsText(this.hass)[8] };
+          }
+        }
+      }
+
+      _closeExternalLists() {
+        this.shadowRoot?.querySelector(".external-lists")?.close();
+        this._externalLists = null;
+      }
+
+      _changeExternalList(field, entityId, checked) {
+        const values = new Set(this._externalLists[field]);
+        if (checked) values.add(entityId);
+        else values.delete(entityId);
+        this._externalLists = { ...this._externalLists, [field]: values };
+      }
+
+      async _saveExternalLists(event) {
+        event.preventDefault();
+        const current = this._externalLists;
+        if (!current?.lists || current.saving) return;
+        const request = { ...current, saving: true, error: "" };
+        this._externalLists = request;
+        try {
+          if (current.lists.some((list) => list.enabled !== current.enabled.has(list.entity_id))) {
+            await this.hass.callWS({
+              type: "better_todo/list_settings", entity_id: current.entityId,
+              settings: { shopping_sync_sources: [...current.enabled] },
+            });
+          }
+          this._hiddenLists = current.hidden;
+          try {
+            localStorage.setItem(_hiddenListsKey, JSON.stringify([...current.hidden]));
+          } catch {
+            // Apply visibility for this panel instance.
+          }
+          if (this._externalLists === request) this._closeExternalLists();
+        } catch {
+          if (this._externalLists === request) {
+            this._externalLists = { ...current, error: _listSettingsText(this.hass)[9] };
+          }
+        }
+      }
+
+      _renderPanelSettings(appearance, labels) {
+        const [settings, external, sync, visible, syncHelp, visibilityHelp, empty] = labels;
+        const cancel = this.hass?.localize("ui.common.cancel") || "Cancel";
+        const save = this.hass?.localize("ui.common.save") || "Save";
+        const current = this._externalLists;
+        return html`
+          <dialog class="panel-settings" aria-labelledby="better-todo-settings-title">
+            <h2 id="better-todo-settings-title">${settings}</h2>
+            <div class="settings-sections">
+              <button type="button" class="board-button"
+                @click=${() => this._openSettingsSection(this._openAppearance)}>${appearance}</button>
+              ${this.hass?.user?.is_admin && this._getTodoLists().some((list) => this._isShoppingList(list.entity_id))
+                ? html`<button type="button" class="board-button"
+                    @click=${() => this._openSettingsSection(this._openExternalLists)}>${external}</button>` : ""}
+              <button type="button" class="board-button"
+                @click=${() => this.shadowRoot.querySelector(".panel-settings").close()}>${cancel}</button>
+            </div>
+          </dialog>
+          <dialog class="external-lists" aria-labelledby="better-todo-external-lists-title"
+            @cancel=${(event) => {
+              event.preventDefault();
+              if (!current?.saving) this._closeExternalLists();
+            }}>
+            <h2 id="better-todo-external-lists-title">${external}</h2>
+            <form @submit=${this._saveExternalLists}>
+              ${current?.loading ? html`<p role="status">${this.hass?.localize("ui.common.loading") || "Loading…"}</p>` : ""}
+              ${current?.lists?.length ? html`
+                <p class="settings-help">${syncHelp} ${visibilityHelp}</p>
+                <fieldset class="external-list-options" ?disabled=${current.saving}>
+                  ${current.lists.map((list) => html`
+                    <div class="external-list-option" role="group" aria-label=${list.name}>
+                      <strong>${list.name}</strong> <small>${list.entity_id}</small>
+                      <label><input type="checkbox" .checked=${current.enabled.has(list.entity_id)}
+                        ?disabled=${!list.can_sync}
+                        @change=${(event) => this._changeExternalList("enabled", list.entity_id, event.target.checked)}>${sync}</label>
+                      <label><input type="checkbox" .checked=${!current.hidden.has(list.entity_id)}
+                        @change=${(event) => this._changeExternalList("hidden", list.entity_id, !event.target.checked)}>${visible}</label>
+                    </div>
+                  `)}
+                </fieldset>
+              ` : current?.lists ? html`<p>${empty}</p>` : ""}
+              ${current?.error ? html`<p role="alert">${current.error}</p>` : ""}
+              <div class="settings-actions">
+                <button type="button" class="board-button" ?disabled=${current?.saving}
+                  @click=${this._closeExternalLists}>${cancel}</button>
+                ${current?.lists?.length ? html`<button type="submit" class="board-button primary"
+                  ?disabled=${current.saving}>${save}</button>` : ""}
+              </div>
+            </form>
+          </dialog>
+        `;
       }
 
       get _canConfigureList() {
@@ -2821,22 +2986,24 @@
         super.disconnectedCallback();
         this._resizeObserver.disconnect();
         if (this._listSettings) this._closeListSettings();
+        if (this._externalLists) this._closeExternalLists();
         if (this._themePreview !== null) this._closeAppearance();
       }
 
       willUpdate(changedProps) {
         super.willUpdate(changedProps);
-        if (this.hass && !this.hass.states?.[this._selectedEntityId]) {
-          this._selectedEntityId = this._getTodoLists()[0]?.entity_id ?? null;
+        if (this.hass && (!this.hass.states?.[this._selectedEntityId] || this._hiddenLists.has(this._selectedEntityId))) {
+          this._selectedEntityId = this._getVisibleLists()[0]?.entity_id ?? null;
         }
       }
 
       render() {
-        const lists = this._getTodoLists();
+        const lists = this._getVisibleLists();
         const [myLists, newList] = _boardText(this.hass);
         const isShopping = this._isShoppingList(this._selectedEntityId);
         const language = this.hass?.locale?.language?.split("-")[0];
         const [appearance, ...themeNames] = _appearanceLabels[language] || _appearanceLabels.en;
+        const externalLabels = _externalListLabels[language] || _externalListLabels.en;
         return html`
           <div class="shell ${this._compact ? "compact" : ""}" ?data-dark=${this.hass?.themes?.darkMode}
             data-theme=${this._themePreview ?? this._panelTheme}>
@@ -2855,8 +3022,8 @@
                   <span class="brand-mark">${_icon("squareCheck")}</span>
                   <span>Better ToDo</span>
                 </div>
-                <button type="button" class="appearance-button" aria-haspopup="dialog" @click=${this._openAppearance}>
-                  ${_icon("gear")} ${appearance}
+                <button type="button" class="appearance-button" aria-haspopup="dialog" @click=${this._openPanelSettings}>
+                  ${_icon("gear")} ${externalLabels[0]}
                 </button>
               </div>
               <div class="list-links">
@@ -2897,18 +3064,19 @@
             </aside>
             <main class="workspace">
               ${this._selectedEntityId ? isShopping ? html`
-                <better-todo-shopping-list-v120 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-shopping-list-v130 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-shopping-list-v120>
+                </better-todo-shopping-list-v130>
               ` : html`
-                <better-todo-task-list-v120 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-task-list-v130 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-task-list-v120>
+                </better-todo-task-list-v130>
               ` : html`<p>${this.hass?.localize("ui.panel.todo.no_lists") || "No lists found."}</p>`}
             </main>
             ${this._renderListSettings()}
+            ${this._renderPanelSettings(appearance, externalLabels)}
             ${this._renderAppearance(appearance, themeNames)}
           </div>
         `;
@@ -3060,16 +3228,21 @@
             width: 100%; max-width: 1480px; min-width: 0; box-sizing: border-box; margin-inline: auto;
             padding: clamp(14px, 3vw, 36px) clamp(12px, 2.5vw, 30px) 36px;
           }
-          .list-settings, .appearance-dialog {
+          .list-settings, .appearance-dialog, .panel-settings, .external-lists {
             width: min(430px, calc(100% - 28px)); max-height: calc(100dvh - 28px);
             box-sizing: border-box; padding: clamp(16px, 5vw, 24px); overflow: auto;
             border: 1px solid var(--bt-border); border-radius: 16px;
             background: var(--bt-surface); color: var(--bt-ink); box-shadow: 0 20px 60px #0004;
           }
           .list-settings::backdrop { background: #160b1a99; }
-          .appearance-dialog::backdrop { background: #0004; }
-          .list-settings h2, .appearance-dialog h2 { margin: 0 0 16px; font-size: 1.25rem; }
+          .appearance-dialog::backdrop, .panel-settings::backdrop, .external-lists::backdrop { background: #0004; }
+          .list-settings h2, .appearance-dialog h2, .panel-settings h2, .external-lists h2 { margin: 0 0 16px; font-size: 1.25rem; }
           .appearance-dialog form, .theme-options { display: grid; gap: 8px; }
+          .settings-sections { display: grid; gap: 8px; }
+          .external-list-options { border: 0; padding: 0; margin: 0; min-width: 0; }
+          .external-list-option { display: grid; gap: 4px; border-top: 1px solid var(--divider-color); padding: 10px 0; }
+          .external-list-option small { color: var(--secondary-text-color); overflow-wrap: anywhere; }
+          .external-list-option label { display: flex; align-items: center; gap: 6px; }
           .theme-option {
             display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center;
             min-height: 44px; box-sizing: border-box; padding: 6px 8px; cursor: pointer;
@@ -3113,7 +3286,7 @@
       }
     }
 
-    customElements.define("better-todo-panel-v120", BetterTodoPanel);
+    customElements.define("better-todo-panel-v130", BetterTodoPanel);
   }
 
   // ── Registration entry point ────────────────────────────────────────────────

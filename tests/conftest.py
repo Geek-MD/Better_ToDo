@@ -75,7 +75,8 @@ def _register_ha_stubs() -> None:
         pass
 
     ha_exc.ConfigEntryNotReady = ConfigEntryNotReady
-    ha_exc.ServiceValidationError = type("ServiceValidationError", (Exception,), {})
+    ha_exc.HomeAssistantError = type("HomeAssistantError", (Exception,), {})
+    ha_exc.ServiceValidationError = type("ServiceValidationError", (ha_exc.HomeAssistantError,), {})
     sys.modules.setdefault("homeassistant.exceptions", ha_exc)
 
     # --- homeassistant.util ---
@@ -203,6 +204,8 @@ def _register_ha_stubs() -> None:
     sys.modules.setdefault("homeassistant.helpers.entity_platform", ha_hep)
     ha_event = types.ModuleType("homeassistant.helpers.event")
     ha_event.async_track_time_interval = lambda *_args: lambda: None
+    ha_event.async_track_state_change_event = lambda *_args: lambda: None
+    ha_event.async_call_later = lambda *_args: lambda: None
     sys.modules.setdefault("homeassistant.helpers.event", ha_event)
 
     # --- homeassistant.helpers.config_validation ---

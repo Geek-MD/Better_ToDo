@@ -22,14 +22,15 @@ A custom Home Assistant integration that provides a **local, file-based to-do li
 
 It builds on the built-in Local To-do integration. When you complete a recurring task, Better ToDo keeps the finished occurrence in the list and schedules the next one. [Local To-do documentation](https://www.home-assistant.io/integrations/local_todo)
 
-Version **1.2.0** introduces panel-wide themes. Open **Appearance** in the Better ToDo sidebar to preview a theme and save it for all lists on this browser.
+Version **1.3.0** adds shopping synchronization with external Home Assistant lists. Open **Settings** in the Better ToDo sidebar to manage external lists or choose a theme under **Appearance**.
 
 ---
 
 ## ✨ Features
 
 - **Custom sidebar panel** – open *Better ToDo* at `/better-todo` to switch lists from the sidebar and manage tasks on the board. The selected list shows a progress meter, due dates, and recurrence indicators. The panel adapts to narrow screens and Home Assistant's dark mode. Lists supplied by other integrations use Home Assistant's native card inside the new layout.
-- **Panel appearance** – choose **Default**, **Ocean**, **Forest**, **Sunset**, or **High contrast** under **Appearance**. Each option shows background, sidebar, and accent swatches for the current Home Assistant light or dark mode. Preview the change across the panel, then select **Save** to remember it in this browser or **Cancel** to restore the previous theme. Cards for external lists can retain their native Home Assistant styling.
+- **Panel appearance** – choose **Default**, **Ocean**, **Forest**, **Sunset**, or **High contrast** under **Settings → Appearance**. Each option shows background, sidebar, and accent swatches for the current Home Assistant light or dark mode. Preview the change across the panel, then select **Save** to remember it in this browser or **Cancel** to restore the previous theme. Cards for external lists can retain their native Home Assistant styling.
+- **External lists** – select shopping sources and show or hide individual external shopping and task lists from **Settings → External lists**.
 - **Completed tasks** – completed tasks appear crossed out below active tasks in their own column or shopping category. Use **Hide completed** or **Show completed** to change their visibility across the panel. The preference lasts for the browser session, and hiding tasks does not change the progress calculation.
 - **Due-date sections** – each unassigned or assignee column on Better ToDo task lists shows overdue tasks, tasks due today, tasks due from tomorrow through the next seven calendar days, tasks scheduled further out, and tasks without a due date. Each task appears once and empty sections are hidden. Date-only tasks remain due through the end of their day. Timed tasks become overdue at their due time. The panel uses the time zone selected in Home Assistant.
 - **List progress** – on Better ToDo task lists, the percentage includes tasks without a due date and tasks due by the end of the next seven calendar days, across all assignee columns. Tasks due later enter the count when their due date comes within that window, including tasks completed early.
@@ -43,7 +44,7 @@ Version **1.2.0** introduces panel-wide themes. Open **Appearance** in the Bette
 - **`better_todo.set_task_details` service** – attach structured metadata tags (`quantity`, `unit`, `category`, `repeat`, plus free-text notes) to any task. Data is encoded in the standard `description` field and is immediately visible in the HA Tasks panel without a custom card.
 - **`task_details` attribute** – the entity exposes a `{uid: {quantity, unit, category, repeat}}` dictionary so automations and scripts can read per-task metadata.
 - **Default `Shopping List`** – a `todo.shopping_list` entity is created automatically on first setup, separate from any custom lists you create. Each product has a name and quantity, is automatically placed into a predefined translated category, and never uses a due date. Products can be edited or dragged between visible categories; manual corrections are remembered for future products with the same normalized name. Empty categories remain hidden. Its visible name is localized using your Home Assistant language (e.g. Spanish: *Lista de la compra*).
-- **Local iCalendar storage** – each list is persisted as a `.ics` file in the Home Assistant `.storage` directory; no cloud, no external services.
+- **Local iCalendar storage** – each Better ToDo list is persisted as a `.ics` file in Home Assistant's `.storage` directory. Shopping sync uses the installed Home Assistant integrations to access external lists.
 - **Config-flow setup** – configure entirely through the UI; no YAML needed.
 - **Multiple lists** – add as many Better To-do lists as you need, each stored in its own file.
 - **Responsive panel updates** – list data tracks attribute-only changes and ignores stale WebSocket responses when switching quickly between lists.
@@ -130,7 +131,18 @@ The built-in **Shopping List** (`todo.shopping_list`) is automatically created o
 
 - Items have a **description** field only — no due date is offered in the UI.
 - All CRUD operations (create, update, delete, reorder) and the `set_task_details` service work the same as on any other list.
-- The `set_task_recurrence` service is also available if needed, but recurring shopping items are uncommon.
+- Shopping items have no recurrence.
+
+### Sync with external shopping lists
+
+1. Install and configure the provider in Home Assistant. Examples include Alexa Devices, Bring!, Mealie, Local To-do, and writable CalDAV task lists such as Nextcloud. Availability depends on your Home Assistant version and the provider exposing a writable `todo.*` entity. For Alexa, use Alexa Devices with to-do list support.
+2. As a Home Assistant administrator, open **Better ToDo → Settings → External lists**.
+3. Select **Sync purchases** for each list you want to use as an input. Saving imports its currently pending items into Better ToDo's built-in Shopping List. Imported product names use Better ToDo's usual category, quantity, and unit defaults.
+4. Use **Show in panel** to control whether each external shopping or task list appears in the Better ToDo sidebar and compact list picker. Visibility is saved in this browser and works independently of sync.
+
+Checking off an imported item in Better ToDo marks the corresponding item complete in its source list. Source links survive restarts, and failed completions are retried while that source is enabled. When Better ToDo observes a linked source item complete and later sees it pending again, it imports a new purchase. Sync reacts to Home Assistant state changes and checks once per minute as a fallback. Changes made in a provider become visible after its Home Assistant integration receives them.
+
+New items created in Better ToDo, edits, deletions, and completions made in the external list stay on their respective sides. Products with the same name from different lists are independent. Disabling a source pauses synchronization and retains the existing links.
 
 ---
 

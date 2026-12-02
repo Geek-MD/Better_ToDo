@@ -1,4 +1,4 @@
-"""File-based storage for Better To-do lists (.ics)."""
+"""Atomic text-file storage for Better To-do."""
 from __future__ import annotations
 
 import asyncio
@@ -9,7 +9,7 @@ from homeassistant.core import HomeAssistant
 
 
 class BetterTodoListStore:
-    """Manages async read/write of a single iCalendar (.ics) file."""
+    """Manage async reads and atomic writes of a single text file."""
 
     def __init__(self, hass: HomeAssistant, path: Path) -> None:
         """Initialize the store."""
@@ -18,7 +18,7 @@ class BetterTodoListStore:
         self._lock = asyncio.Lock()
 
     async def async_load(self) -> str:
-        """Load the .ics content from disk (empty string if file doesn't exist)."""
+        """Load the content from disk (empty string if the file doesn't exist)."""
         async with self._lock:
             return await self._hass.async_add_executor_job(self._load)
 

@@ -83,6 +83,7 @@ from .const import (
     SHOPPING_CATEGORIES,
     STORAGE_PATH,
 )
+from .shopping_sync import ShoppingSync
 from .store import BetterTodoListStore
 
 _LOGGER = logging.getLogger(__name__)
@@ -692,6 +693,7 @@ class BetterTodoListEntity(TodoListEntity):
                     todo.status == TodoStatus.COMPLETED
                     and todo.completed is not None
                     and _completion_expired(todo.completed, now, zone, retention)
+                    and not self._retain_completed_item(todo.uid)
                 )
             ]
             if len(retained) == len(previous):
@@ -706,6 +708,10 @@ class BetterTodoListEntity(TodoListEntity):
                 _LOGGER.exception("Could not save expired task cleanup for %s", self._attr_name)
                 return False
         return True
+
+    def _retain_completed_item(self, uid: str) -> bool:
+        """Return whether a completed record must survive automatic cleanup."""
+        return False
 
     # ------------------------------------------------------------------
     # State helpers
@@ -822,12 +828,21 @@ class BetterTodoListEntity(TodoListEntity):
         """Create a new task."""
         await self._async_add_ical_todo(_ha_item_to_ical(item))
 
-    async def _async_add_ical_todo(self, todo: Todo) -> None:
+    async def _async_add_ical_todo(self, todo: Todo, *, if_missing: bool = False) -> None:
         """Persist and publish a new calendar task."""
         async with self._calendar_lock:
+            if if_missing and self._find_ical_todo(todo.uid) is not None:
+                return
             todo_store = self._new_todo_store()
-            await self.hass.async_add_executor_job(todo_store.add, todo)
-            await self._async_save()
+            previous_todos = self._calendar.todos.copy()
+            previous_timezones = self._calendar.timezones.copy()
+            try:
+                await self.hass.async_add_executor_job(todo_store.add, todo)
+                await self._async_save()
+            except Exception:
+                self._calendar.todos[:] = previous_todos
+                self._calendar.timezones[:] = previous_timezones
+                raise
         await self.async_update_ha_state(force_refresh=True)
 
     async def async_update_todo_item(self, item: TodoItem) -> None:
@@ -1165,6 +1180,7 @@ class ShoppingListTodoListEntity(BetterTodoListEntity):
         self._attr_name = None
 
         options = config_entry.options if config_entry is not None else {}
+        self._shopping_sync: ShoppingSync | None = None
         self._custom_categories: list[str] = list(
             options.get(CONF_SHOPPING_CUSTOM_CATEGORIES, [])
         )
@@ -1296,6 +1312,12 @@ class ShoppingListTodoListEntity(BetterTodoListEntity):
 
     async def async_added_to_hass(self) -> None:
         """Migrate saved products to categorized, deadline-free shopping items."""
+        if self._config_entry is not None:
+            self._shopping_sync = ShoppingSync(self.hass, self._config_entry, self)
+            try:
+                await self._shopping_sync.async_load()
+            except (OSError, ValueError) as err:
+                _LOGGER.warning("Could not read shopping sync links: %s", err)
         changed = False
         async with self._calendar_lock:
             for todo in self._calendar.todos:
@@ -1332,6 +1354,31 @@ class ShoppingListTodoListEntity(BetterTodoListEntity):
             if changed:
                 await self._async_save()
         await super().async_added_to_hass()
+        if self._shopping_sync is not None:
+            self._shopping_sync.async_start()
+
+    async def async_will_remove_from_hass(self) -> None:
+        """Stop synchronization before Home Assistant unloads the list."""
+        if self._shopping_sync is not None:
+            await self._shopping_sync.async_stop()
+        if self._config_entry is not None:
+            self.hass.data[self._config_entry.domain].pop(DATA_DEFAULT_LIST_ADDED, None)
+        await super().async_will_remove_from_hass()
+
+    def _retain_completed_item(self, uid: str) -> bool:
+        return self._shopping_sync is not None and self._shopping_sync.retains_completion(uid)
+
+    async def async_is_synced_item_completed(self, uid: str) -> bool:
+        """Check the persisted local status of an item linked to a source."""
+        async with self._calendar_lock:
+            todo = self._find_ical_todo(uid)
+            return todo is not None and todo.status == TodoStatus.COMPLETED
+
+    async def async_import_shopping_item(self, item: TodoItem) -> None:
+        """Import a pending item exactly once, including after an interrupted run."""
+        assert item.uid is not None
+        todo = _ha_item_to_ical(self._normalize_item(item, suggest_unit=True))
+        await self._async_add_ical_todo(todo, if_missing=True)
 
     async def async_create_todo_item(self, item: TodoItem) -> None:
         """Create a categorized product with a suggested unit when omitted."""
@@ -1341,6 +1388,8 @@ class ShoppingListTodoListEntity(BetterTodoListEntity):
         """Re-categorize a product whenever its name or details change."""
         category = _description_tag(item.description, DESC_TAG_CATEGORY)
         await super().async_update_todo_item(self._normalize_item(item))
+        if item.status == TodoItemStatus.COMPLETED and self._shopping_sync is not None:
+            self._shopping_sync.async_request()
         if (
             category
             and _description_tag(item.description, DESC_TAG_CATEGORY_MODE) == "manual"
