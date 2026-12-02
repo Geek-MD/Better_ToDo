@@ -523,6 +523,12 @@ test("panel settings expose external sync and visibility independently", async (
   const panel = new Panel();
   const calls = [];
   const dialogs = new Set();
+  const externalLists = [
+    { entity_id: "todo.alexa", integration: "alexa_devices", name: "Alexa shopping", can_sync: true, enabled: false },
+    { entity_id: "todo.tasks", integration: "alexa_devices", name: "Alexa tasks", can_sync: true, enabled: false },
+    { entity_id: "todo.bring", integration: "bring", name: "Bring shopping", can_sync: true, enabled: false },
+    { entity_id: "todo.read_only", integration: "bring", name: "Read only", can_sync: false, enabled: false },
+  ];
   panel.shadowRoot = { querySelector: (name) => ({
     showModal() { dialogs.add(name); },
     close() { dialogs.delete(name); },
@@ -537,10 +543,7 @@ test("panel settings expose external sync and visibility independently", async (
     },
     async callWS(message) {
       calls.push(JSON.parse(JSON.stringify(message)));
-      return { external_lists: [
-        { entity_id: "todo.alexa", integration: "alexa_devices", name: "Alexa shopping", can_sync: true, enabled: false },
-        { entity_id: "todo.tasks", integration: "alexa_devices", name: "Alexa tasks", can_sync: true, enabled: false },
-      ] };
+      return { external_lists: externalLists };
     },
   };
   panel._openPanelSettings();
@@ -549,6 +552,17 @@ test("panel settings expose external sync and visibility independently", async (
   await panel._openSettingsSection(panel._openExternalLists);
   assert.ok(!dialogs.has(".panel-settings"));
   assert.ok(dialogs.has(".external-lists"));
+  const content = () => renderContent(panel.render());
+  assert.match(content(), /name=alexa_devices/);
+  assert.match(content(), /name=bring/);
+  assert.doesNotMatch(content(), /name=mealie/);
+  const [alexa, bring] = panel._externalLists.groups;
+  panel._changeExternalIntegration(alexa, true);
+  panel._changeExternalIntegration(bring, true);
+  assert.deepEqual(Array.from(panel._externalLists.enabled), ["todo.alexa", "todo.tasks", "todo.bring"]);
+  panel._changeExternalIntegration(bring, false);
+  panel._changeExternalList("enabled", "todo.tasks", false);
+  assert.deepEqual(Array.from(panel._externalLists.enabled), ["todo.alexa"]);
   panel._changeExternalList("enabled", "todo.alexa", true);
   panel._changeExternalList("hidden", "todo.alexa", true);
   panel._changeExternalList("hidden", "todo.tasks", true);
@@ -556,4 +570,8 @@ test("panel settings expose external sync and visibility independently", async (
   assert.deepEqual(calls.at(-1).settings, { shopping_sync_sources: ["todo.alexa"] });
   assert.equal(panel._getVisibleLists().map((list) => list.entity_id).join(), "todo.shopping");
   assert.equal(new Panel()._hiddenLists.size, 2);
+  externalLists.splice(2);
+  await panel._openExternalLists();
+  assert.match(content(), /name=alexa_devices/);
+  assert.doesNotMatch(content(), /name=bring/);
 });

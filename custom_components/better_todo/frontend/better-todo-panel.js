@@ -204,20 +204,24 @@
     const _externalListLabels = {
       en: ["Settings", "External lists", "Sync purchases", "Show in panel",
         "Enabling sync imports pending items. Completing them in Better ToDo also completes them in the source.",
-        "Visibility is saved in this browser.", "No external lists found."],
+        "Visibility is saved in this browser.", "No external lists found.", "Sync all eligible lists in"],
       es: ["Configuración", "Listas externas", "Sincronizar compras", "Mostrar en el panel",
         "Al activar la sincronización se importan los ítems pendientes. Al marcarlos como hechos en Better ToDo, también se completan en su lista de origen.",
-        "La visibilidad se guarda en este navegador.", "No se encontraron listas externas."],
+        "La visibilidad se guarda en este navegador.", "No se encontraron listas externas.", "Sincronizar todas las listas compatibles de"],
       de: ["Einstellungen", "Externe Listen", "Einkäufe synchronisieren", "Im Panel anzeigen",
         "Die Synchronisierung importiert offene Einträge. In Better ToDo erledigte Einträge werden auch in ihrer Quellliste erledigt.",
-        "Die Sichtbarkeit wird in diesem Browser gespeichert.", "Keine externen Listen gefunden."],
+        "Die Sichtbarkeit wird in diesem Browser gespeichert.", "Keine externen Listen gefunden.", "Alle kompatiblen Listen synchronisieren in"],
       fr: ["Paramètres", "Listes externes", "Synchroniser les courses", "Afficher dans le panneau",
         "La synchronisation importe les articles en attente. Les terminer dans Better ToDo les termine aussi dans la liste source.",
-        "La visibilité est enregistrée dans ce navigateur.", "Aucune liste externe trouvée."],
+        "La visibilité est enregistrée dans ce navigateur.", "Aucune liste externe trouvée.", "Synchroniser toutes les listes compatibles de"],
       pt: ["Configurações", "Listas externas", "Sincronizar compras", "Mostrar no painel",
         "A sincronização importa os itens pendentes. Concluí-los no Better ToDo também os conclui na lista de origem.",
-        "A visibilidade é salva neste navegador.", "Nenhuma lista externa encontrada."],
+        "A visibilidade é salva neste navegador.", "Nenhuma lista externa encontrada.", "Sincronizar todas as listas compatíveis de"],
     };
+    const _integrationNames = new Map([
+      ["alexa_devices", "Alexa Devices"], ["bring", "Bring!"], ["caldav", "CalDAV"],
+      ["local_todo", "Local To-do"], ["mealie", "Mealie"],
+    ]);
     const _hiddenListsKey = "better-todo-hidden-external-lists";
 
     const _dueSections = ["overdue", "today", "soon", "scheduled", "pending"];
@@ -2641,10 +2645,21 @@
             type: "better_todo/list_settings", entity_id: request.entityId,
           });
           if (this._externalLists !== request) return;
-          const lists = [...result.external_lists].sort((a, b) =>
-            a.integration.localeCompare(b.integration) || a.name.localeCompare(b.name));
+          const lists = result.external_lists;
+          const byIntegration = new Map();
+          for (const list of lists) {
+            if (!byIntegration.has(list.integration)) byIntegration.set(list.integration, []);
+            byIntegration.get(list.integration).push(list);
+          }
+          const groups = Array.from(byIntegration, ([domain, sources]) => ({
+            domain,
+            name: this.hass.localize(`component.${domain}.title`) || _integrationNames.get(domain)
+              || domain.split("_").map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(" "),
+            lists: sources.sort((a, b) => a.name.localeCompare(b.name)),
+            eligible: sources.filter((list) => list.can_sync).map((list) => list.entity_id),
+          })).sort((a, b) => a.name.localeCompare(b.name));
           this._externalLists = {
-            entityId: request.entityId, lists,
+            entityId: request.entityId, lists, groups,
             enabled: new Set(lists.filter((list) => list.enabled).map((list) => list.entity_id)),
             hidden: new Set(this._hiddenLists),
           };
@@ -2665,6 +2680,15 @@
         if (checked) values.add(entityId);
         else values.delete(entityId);
         this._externalLists = { ...this._externalLists, [field]: values };
+      }
+
+      _changeExternalIntegration(group, checked) {
+        const enabled = new Set(this._externalLists.enabled);
+        for (const entityId of group.eligible) {
+          if (checked) enabled.add(entityId);
+          else enabled.delete(entityId);
+        }
+        this._externalLists = { ...this._externalLists, enabled };
       }
 
       async _saveExternalLists(event) {
@@ -2695,7 +2719,7 @@
       }
 
       _renderPanelSettings(appearance, labels) {
-        const [settings, external, sync, visible, syncHelp, visibilityHelp, empty] = labels;
+        const [settings, external, sync, visible, syncHelp, visibilityHelp, empty, syncAll] = labels;
         const cancel = this.hass?.localize("ui.common.cancel") || "Cancel";
         const save = this.hass?.localize("ui.common.save") || "Save";
         const current = this._externalLists;
@@ -2722,18 +2746,32 @@
               ${current?.loading ? html`<p role="status">${this.hass?.localize("ui.common.loading") || "Loading…"}</p>` : ""}
               ${current?.lists?.length ? html`
                 <p class="settings-help">${syncHelp} ${visibilityHelp}</p>
-                <fieldset class="external-list-options" ?disabled=${current.saving}>
-                  ${current.lists.map((list) => html`
-                    <div class="external-list-option" role="group" aria-label=${list.name}>
-                      <strong>${list.name}</strong> <small>${list.entity_id}</small>
-                      <label><input type="checkbox" .checked=${current.enabled.has(list.entity_id)}
-                        ?disabled=${!list.can_sync}
-                        @change=${(event) => this._changeExternalList("enabled", list.entity_id, event.target.checked)}>${sync}</label>
-                      <label><input type="checkbox" .checked=${!current.hidden.has(list.entity_id)}
-                        @change=${(event) => this._changeExternalList("hidden", list.entity_id, !event.target.checked)}>${visible}</label>
-                    </div>
-                  `)}
-                </fieldset>
+                ${current.groups.map((group) => {
+                  const selected = group.eligible.filter((entityId) => current.enabled.has(entityId)).length;
+                  const all = selected > 0 && selected === group.eligible.length;
+                  return html`
+                    <fieldset class="external-list-options" ?disabled=${current.saving}>
+                      <legend>
+                        <label class="external-integration">
+                          <input type="checkbox" name=${group.domain} .checked=${all} .indeterminate=${selected > 0 && !all}
+                            ?disabled=${!group.eligible.length} aria-label=${`${syncAll} ${group.name}`}
+                            @change=${(event) => this._changeExternalIntegration(group, event.target.checked)}>
+                          ${group.name}
+                        </label>
+                      </legend>
+                      ${group.lists.map((list) => html`
+                        <div class="external-list-option" role="group" aria-label=${list.name}>
+                          <strong>${list.name}</strong> <small>${list.entity_id}</small>
+                          <label><input type="checkbox" .checked=${current.enabled.has(list.entity_id)}
+                            ?disabled=${current.saving || !list.can_sync}
+                            @change=${(event) => this._changeExternalList("enabled", list.entity_id, event.target.checked)}>${sync}</label>
+                          <label><input type="checkbox" .checked=${!current.hidden.has(list.entity_id)}
+                            @change=${(event) => this._changeExternalList("hidden", list.entity_id, !event.target.checked)}>${visible}</label>
+                        </div>
+                      `)}
+                    </fieldset>
+                  `;
+                })}
               ` : current?.lists ? html`<p>${empty}</p>` : ""}
               ${current?.error ? html`<p role="alert">${current.error}</p>` : ""}
               <div class="settings-actions">
@@ -3253,10 +3291,12 @@
           .appearance-dialog { width: min(560px, calc(100% - 28px)); }
           .theme-options { grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr)); }
           .settings-sections { display: grid; gap: 8px; }
-          .external-list-options { border: 0; padding: 0; margin: 0; min-width: 0; }
-          .external-list-option { display: grid; gap: 4px; border-top: 1px solid var(--divider-color); padding: 10px 0; }
+          .external-list-options { border: 1px solid var(--bt-border); border-radius: 10px; padding: 0 12px; margin: 0 0 12px; min-width: 0; }
+          .external-integration { font-weight: 700; }
+          .external-list-option { display: grid; gap: 4px; border-top: 1px solid var(--bt-border); padding: 10px 0; }
+          .external-list-option:first-of-type { border-top: 0; }
           .external-list-option small { color: var(--secondary-text-color); overflow-wrap: anywhere; }
-          .external-list-option label { display: flex; align-items: center; gap: 6px; }
+          .external-list-option label, .external-integration { display: flex; align-items: center; gap: 6px; }
           .theme-option {
             display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center;
             min-height: 44px; box-sizing: border-box; padding: 6px 8px; cursor: pointer;
