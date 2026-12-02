@@ -22,13 +22,14 @@ A custom Home Assistant integration that provides a **local, file-based to-do li
 
 It builds on the built-in Local To-do integration. When you complete a recurring task, Better ToDo keeps the finished occurrence in the list and schedules the next one. [Local To-do documentation](https://www.home-assistant.io/integrations/local_todo)
 
-Version **1.1.0** lets you drag shopping products between categories and tasks between assignee columns. Use the handle on each row on touchscreens. Empty destinations appear during the drag.
+Version **1.2.0** introduces panel-wide themes. Open **Appearance** in the Better ToDo sidebar to preview a theme and save it for all lists on this browser.
 
 ---
 
 ## ✨ Features
 
 - **Custom sidebar panel** – open *Better ToDo* at `/better-todo` to switch lists from the sidebar and manage tasks on the board. The selected list shows a progress meter, due dates, and recurrence indicators. The panel adapts to narrow screens and Home Assistant's dark mode. Lists supplied by other integrations use Home Assistant's native card inside the new layout.
+- **Panel appearance** – choose **Default**, **Ocean**, **Forest**, **Sunset**, or **High contrast** under **Appearance**. Each option shows background, sidebar, and accent swatches for the current Home Assistant light or dark mode. Preview the change across the panel, then select **Save** to remember it in this browser or **Cancel** to restore the previous theme. Cards for external lists can retain their native Home Assistant styling.
 - **Completed tasks** – completed tasks appear crossed out below active tasks in their own column or shopping category. Use **Hide completed** or **Show completed** to change their visibility across the panel. The preference lasts for the browser session, and hiding tasks does not change the progress calculation.
 - **Due-date sections** – each unassigned or assignee column on Better ToDo task lists shows overdue tasks, tasks due today, tasks due from tomorrow through the next seven calendar days, tasks scheduled further out, and tasks without a due date. Each task appears once and empty sections are hidden. Date-only tasks remain due through the end of their day. Timed tasks become overdue at their due time. The panel uses the time zone selected in Home Assistant.
 - **List progress** – on Better ToDo task lists, the percentage includes tasks without a due date and tasks due by the end of the next seven calendar days, across all assignee columns. Tasks due later enter the count when their due date comes within that window, including tasks completed early.

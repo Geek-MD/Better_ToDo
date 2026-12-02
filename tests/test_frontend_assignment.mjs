@@ -21,6 +21,7 @@ function loadPanel(globals = {}) {
     ["better-todo-panel", legacy],
     ["better-todo-task-dialog", legacy],
     ["better-todo-panel-v080", legacy],
+    ["better-todo-panel-v110", legacy],
   ]);
   runInNewContext(source, {
     HTMLElement,
@@ -36,13 +37,14 @@ function loadPanel(globals = {}) {
     ...globals,
   });
   assert.equal(elements.get("better-todo-panel"), legacy);
-  assert.ok(elements.has("better-todo-panel-v110"));
+  assert.equal(elements.get("better-todo-panel-v110"), legacy);
+  assert.ok(elements.has("better-todo-panel-v120"));
   return elements;
 }
 
 test("only Better ToDo task lists offer assignment, even without state attributes", () => {
   const elements = loadPanel();
-  const list = new (elements.get("better-todo-task-list-v110"))();
+  const list = new (elements.get("better-todo-task-list-v120"))();
   list.hass = {
     states: { "todo.home": { attributes: {} } },
     entities: {
@@ -61,7 +63,7 @@ test("only Better ToDo task lists offer assignment, even without state attribute
 
 test("shopping products include a quantity and only occupied categories are shown", async () => {
   const elements = loadPanel();
-  const list = new (elements.get("better-todo-shopping-list-v110"))();
+  const list = new (elements.get("better-todo-shopping-list-v120"))();
   const categoryStyles = list.constructor.styles.map((style) => style.cssText).join("\n");
   assert.match(categoryStyles, /container: shopping-list \/ inline-size/);
   assert.match(categoryStyles, /\.shopping-categories\s*\{\s*display: grid; grid-template-columns: minmax\(0, 1fr\);\s*grid-auto-flow: row/);
@@ -198,7 +200,7 @@ function dragEvent(target) {
 
 test("task drops assign and unassign by user ID, including empty columns", async () => {
   const elements = loadPanel();
-  const list = new (elements.get("better-todo-task-list-v110"))();
+  const list = new (elements.get("better-todo-task-list-v120"))();
   const task = { uid: "a", summary: "Comprar flores", status: "needs_action" };
   const attributes = { task_assignees: {} };
   const calls = [];
@@ -238,7 +240,7 @@ test("task drops assign and unassign by user ID, including empty columns", async
 
 test("touch handles drop on the category under the pointer and cancel on capture loss", async () => {
   const elements = loadPanel();
-  const list = new (elements.get("better-todo-shopping-list-v110"))();
+  const list = new (elements.get("better-todo-shopping-list-v120"))();
   const product = { uid: "a", summary: "Uvas" };
   const moves = [];
   list._moveProductToCategory = (uid, category) => moves.push([uid, category]);
@@ -286,7 +288,7 @@ test("deadline sections and list progress use the same local seven-day window", 
     static now() { return now; }
   }
   const elements = loadPanel({ Date: Clock });
-  const list = new (elements.get("better-todo-task-list-v110"))();
+  const list = new (elements.get("better-todo-task-list-v120"))();
   list.entityId = "todo.home";
   list.hass = {
     locale: { language: "es", time_zone: "server" },
@@ -352,7 +354,7 @@ test("the visible board refresh timer targets an exact upcoming deadline", () =>
     clearTimeout() {},
     setTimeout(callback, delay) { delays.push(delay); },
   });
-  const list = new (elements.get("better-todo-task-list-v110"))();
+  const list = new (elements.get("better-todo-task-list-v120"))();
   list.isConnected = true;
   list.entityId = "todo.home";
   list.hass = { states: { "todo.home": { attributes: { task_assignees: {} } } } };
@@ -367,7 +369,7 @@ test("the visible board refresh timer targets an exact upcoming deadline", () =>
 
 test("create, reassign and clear an assignee with the appropriate service", async () => {
   const elements = loadPanel();
-  const dialog = new (elements.get("better-todo-task-dialog-v110"))();
+  const dialog = new (elements.get("better-todo-task-dialog-v120"))();
   const calls = [];
   dialog.entityId = "todo.home";
   dialog.supportsAssignment = true;
@@ -404,7 +406,7 @@ test("create, reassign and clear an assignee with the appropriate service", asyn
 
 test("administrators can edit Better ToDo list settings and retry a failed save", async () => {
   const elements = loadPanel();
-  const panel = new (elements.get("better-todo-panel-v110"))();
+  const panel = new (elements.get("better-todo-panel-v120"))();
   const calls = [];
   let open = false;
   let fail = true;
@@ -449,4 +451,56 @@ test("administrators can edit Better ToDo list settings and retry a failed save"
   assert.deepEqual(calls.slice(-2), [update, update]);
   assert.equal(open, false);
   assert.equal(panel._listSettings, null);
+});
+
+test("panel theme preview is global and only saving persists it", async () => {
+  const saved = new Map();
+  const elements = loadPanel({
+    localStorage: {
+      getItem: (key) => saved.get(key) ?? null,
+      setItem: (key, value) => saved.set(key, value),
+    },
+  });
+  const Panel = elements.get("better-todo-panel-v120");
+  const panel = new Panel();
+  panel.isConnected = true;
+  panel.hass = {
+    locale: { language: "es-CL" },
+    localize: () => "",
+    states: {},
+    themes: { darkMode: true },
+  };
+  let open = false;
+  panel.shadowRoot = {
+    querySelector: (selector) => selector === ".appearance-dialog" ? {
+      showModal() { open = true; },
+      close() { open = false; },
+    } : null,
+  };
+  const content = () => renderContent(panel.render());
+  assert.match(content(), /<div class="shell " [^>]+data-theme=default>/);
+  for (const label of ["Apariencia", "Predeterminado", "Océano", "Bosque", "Atardecer", "Alto contraste"]) {
+    assert.ok(content().includes(label), label);
+  }
+
+  await panel._openAppearance();
+  assert.equal(open, true);
+  panel._themePreview = "ocean";
+  assert.match(content(), /<div class="shell " [^>]+data-theme=ocean>/);
+  assert.equal(saved.size, 0);
+  panel._closeAppearance();
+  assert.equal(open, false);
+  assert.match(content(), /<div class="shell " [^>]+data-theme=default>/);
+
+  await panel._openAppearance();
+  panel._themePreview = "forest";
+  panel._saveAppearance({ preventDefault() {} });
+  assert.equal(open, false);
+  for (const entityId of ["todo.home", "todo.work"]) {
+    panel._setSelectedEntity(entityId);
+    assert.match(content(), /<div class="shell " [^>]+data-theme=forest>/);
+  }
+  assert.equal(new Panel()._panelTheme, "forest");
+  saved.set("better-todo-panel-theme", "unknown");
+  assert.equal(new Panel()._panelTheme, "default");
 });
