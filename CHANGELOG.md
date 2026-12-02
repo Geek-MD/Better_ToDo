@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-12-02
+
+### Added
+- Import pending items from selected Home Assistant to-do lists into the Better ToDo Shopping List and mark each linked source item as complete when it is checked off in Better ToDo.
+- Save item links across restarts, retry failed completions, and import confirmed reopened source items as new purchases.
+- Open Appearance and External lists from the panel's Settings button. Show or hide each external task or shopping list independently of sync.
+
 ## [1.2.0] - 2026-12-02
 
 ### Added

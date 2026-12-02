@@ -11,6 +11,7 @@ import pytest
 from custom_components.better_todo.const import (
     CONF_COMPLETED_CLEANUP_ENABLED,
     CONF_COMPLETED_RETENTION_MONTHS,
+    CONF_SHOPPING_SYNC_SOURCES,
     CONF_STORAGE_KEY,
     CONF_TODO_LIST_NAME,
     DEFAULT_SHOPPING_LIST_KEY,
@@ -51,7 +52,7 @@ async def test_async_setup_registers_static_path_and_panel(mock_hass):
     # Panel registered
     mock_register.assert_called_once()
     kwargs = mock_register.call_args.kwargs
-    assert kwargs["webcomponent_name"] == "better-todo-panel-v120"
+    assert kwargs["webcomponent_name"] == "better-todo-panel-v130"
     assert kwargs["frontend_url_path"] == "better-todo"
     assert kwargs["sidebar_title"] == "Better ToDo"
     assert kwargs["js_url"] == static_config.url_path
@@ -161,6 +162,54 @@ def test_list_settings_rename_and_update_cleanup(mock_hass, monkeypatch):
     _async_list_settings(mock_hass, connection, {**msg, "settings": {"name": "Invalid"}})
     assert connection.send_error.call_args.args[1] == "not_found"
     assert registry.async_update_entity.call_count == 1
+
+
+def test_shopping_sync_configuration_keeps_stable_source_ids(mock_hass, monkeypatch):
+    from custom_components.better_todo import _async_list_settings, er
+    from homeassistant.components.todo import TodoListEntityFeature
+
+    entries = {
+        "todo.shopping": SimpleNamespace(
+            domain="todo", platform="better_todo", unique_id=f"better_todo_{DEFAULT_SHOPPING_LIST_KEY}",
+            name=None, config_entry_id="host",
+        ),
+        "todo.alexa": SimpleNamespace(
+            domain="todo", platform="alexa_devices", id="stable-alexa", entity_id="todo.alexa",
+            name=None, original_name="Alexa shopping", disabled_by=None,
+        ),
+        "todo.tasks": SimpleNamespace(
+            domain="todo", platform="caldav", id="stable-tasks", entity_id="todo.tasks",
+            name="Tasks", disabled_by=None,
+        ),
+    }
+    registry = SimpleNamespace(async_get=entries.get, entities=entries)
+    monkeypatch.setattr(er, "async_get", lambda _hass: registry, raising=False)
+    entry = SimpleNamespace(domain="better_todo", title="Home", options={})
+    mock_hass.config_entries.async_get_entry.return_value = entry
+    mock_hass.states.get.side_effect = lambda entity_id: SimpleNamespace(
+        attributes={"supported_features": (
+            TodoListEntityFeature.UPDATE_TODO_ITEM if entity_id == "todo.alexa" else 0
+        )}
+    )
+    connection = MagicMock()
+    msg = {"id": 1, "entity_id": "todo.shopping"}
+    _async_list_settings(mock_hass, connection, msg)
+    lists = connection.send_result.call_args.args[1]["external_lists"]
+    assert [(item["entity_id"], item["can_sync"]) for item in lists] == [
+        ("todo.alexa", True), ("todo.tasks", False),
+    ]
+
+    _async_list_settings(mock_hass, connection, {
+        **msg, "settings": {CONF_SHOPPING_SYNC_SOURCES: ["todo.alexa"]},
+    })
+    mock_hass.config_entries.async_update_entry.assert_called_once_with(
+        entry, options={CONF_SHOPPING_SYNC_SOURCES: ["stable-alexa"]},
+    )
+    _async_list_settings(mock_hass, connection, {
+        **msg, "settings": {CONF_SHOPPING_SYNC_SOURCES: ["todo.tasks"]},
+    })
+    assert connection.send_error.call_args.args[1] == "invalid_source"
+    assert mock_hass.config_entries.async_update_entry.call_count == 1
 
 
 @pytest.mark.asyncio

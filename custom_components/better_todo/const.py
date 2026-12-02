@@ -9,12 +9,14 @@ CONF_COMPLETED_RETENTION_MONTHS = "completed_retention_months"
 CONF_SHOPPING_CATEGORY_OVERRIDES = "shopping_category_overrides"
 CONF_SHOPPING_CUSTOM_CATEGORIES = "shopping_custom_categories"
 CONF_SHOPPING_CATEGORY_LABELS = "shopping_category_labels"
+CONF_SHOPPING_SYNC_SOURCES = "shopping_sync_sources"
 DEFAULT_COMPLETED_RETENTION_MONTHS = 1
 
 STORAGE_PATH = ".storage/better_todo.{key}.ics"
 DEFAULT_SHOPPING_LIST_NAME = "Shopping List"
 DEFAULT_SHOPPING_LIST_KEY = "default_shopping_list"
 DATA_DEFAULT_LIST_ADDED = "default_list_added"
+SHOPPING_SYNC_STORAGE_PATH = ".storage/better_todo.shopping_sync.json"
 
 # Stable category identifiers used by the built-in Shopping List. The frontend
 # translates these labels and only renders categories that contain products.

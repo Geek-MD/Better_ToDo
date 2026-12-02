@@ -19,6 +19,7 @@ from homeassistant.helpers import config_validation as cv, entity_registry as er
 from .const import (
     CONF_COMPLETED_CLEANUP_ENABLED,
     CONF_COMPLETED_RETENTION_MONTHS,
+    CONF_SHOPPING_SYNC_SOURCES,
     CONF_STORAGE_KEY,
     CONF_TODO_LIST_NAME,
     DEFAULT_COMPLETED_RETENTION_MONTHS,
@@ -27,6 +28,7 @@ from .const import (
     DOMAIN,
     STORAGE_PATH,
 )
+from .shopping_sync import supports_shopping_sync
 from .store import BetterTodoListStore
 
 PLATFORMS: list[Platform] = [Platform.TODO]
@@ -75,6 +77,7 @@ async def _async_assignees(
         vol.Optional("name"): vol.All(str, str.strip, vol.Length(min=1)),
         vol.Optional("cleanup_enabled"): bool,
         vol.Optional("retention_months"): vol.All(int, vol.Range(min=1), vol.Coerce(int)),
+        vol.Optional(CONF_SHOPPING_SYNC_SOURCES): [cv.entity_id],
     },
 })
 @callback
@@ -110,6 +113,21 @@ def _async_list_settings(
     name = entity.name or friendly_name or original_name
     options = dict(entry.options)
     if settings := msg.get("settings"):
+        if CONF_SHOPPING_SYNC_SOURCES in settings:
+            if not shopping:
+                connection.send_error(msg["id"], "invalid_source", "Choose a writable external to-do list")
+                return
+            enabled_ids: list[str] = []
+            previous = set(options.get(CONF_SHOPPING_SYNC_SOURCES, []))
+            for source_id in dict.fromkeys(settings[CONF_SHOPPING_SYNC_SOURCES]):
+                source = registry.async_get(source_id)
+                if not source or source.domain != "todo" or source.platform == DOMAIN or (
+                    source.id not in previous and not supports_shopping_sync(hass.states.get(source_id))
+                ):
+                    connection.send_error(msg["id"], "invalid_source", "Choose a writable external to-do list")
+                    return
+                enabled_ids.append(source.id)
+            options[CONF_SHOPPING_SYNC_SOURCES] = enabled_ids
         if "cleanup_enabled" in settings:
             options[CONF_COMPLETED_CLEANUP_ENABLED] = settings["cleanup_enabled"]
         if "retention_months" in settings:
@@ -123,14 +141,28 @@ def _async_list_settings(
                 changes.update(title=name, data={**entry.data, CONF_TODO_LIST_NAME: name})
         hass.config_entries.async_update_entry(entry, **changes)
 
-    connection.send_result(msg["id"], {
+    result = {
         "name": name,
         "cleanup_enabled": options.get(CONF_COMPLETED_CLEANUP_ENABLED, True),
         "retention_months": options.get(
             CONF_COMPLETED_RETENTION_MONTHS, DEFAULT_COMPLETED_RETENTION_MONTHS
         ),
         "shared_cleanup": shopping,
-    })
+    }
+    if shopping:
+        enabled = set(options.get(CONF_SHOPPING_SYNC_SOURCES, []))
+        result["external_lists"] = [
+            {
+                "entity_id": item.entity_id,
+                "name": item.name or item.original_name or item.entity_id,
+                "integration": item.platform,
+                "enabled": item.id in enabled,
+                "can_sync": item.id in enabled or supports_shopping_sync(hass.states.get(item.entity_id)),
+            }
+            for item in registry.entities.values()
+            if item.domain == "todo" and item.platform != DOMAIN and not item.disabled_by
+        ]
+    connection.send_result(msg["id"], result)
 
 
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
@@ -152,7 +184,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     await panel_custom.async_register_panel(
         hass,
         frontend_url_path="better-todo",
-        webcomponent_name="better-todo-panel-v120",
+        webcomponent_name="better-todo-panel-v130",
         sidebar_title="Better ToDo",
         sidebar_icon="mdi:check-circle-outline",
         require_admin=False,
