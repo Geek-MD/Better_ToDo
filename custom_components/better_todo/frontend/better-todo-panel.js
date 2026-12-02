@@ -29,7 +29,7 @@
   function _definePanel() {
     // Keep this release's tags separate from older bundles already registered
     // by Home Assistant in the same browser tab.
-    if (customElements.get("better-todo-panel-v130")) return;
+    if (customElements.get("better-todo-panel-v140")) return;
 
     const LitElement = _getLitElementBase();
     if (!LitElement) return;
@@ -204,20 +204,24 @@
     const _externalListLabels = {
       en: ["Settings", "External lists", "Sync purchases", "Show in panel",
         "Enabling sync imports pending items. Completing them in Better ToDo also completes them in the source.",
-        "Visibility is saved in this browser.", "No external lists found."],
+        "Visibility is saved in this browser.", "No external lists found.", "Sync all eligible lists in"],
       es: ["Configuración", "Listas externas", "Sincronizar compras", "Mostrar en el panel",
         "Al activar la sincronización se importan los ítems pendientes. Al marcarlos como hechos en Better ToDo, también se completan en su lista de origen.",
-        "La visibilidad se guarda en este navegador.", "No se encontraron listas externas."],
+        "La visibilidad se guarda en este navegador.", "No se encontraron listas externas.", "Sincronizar todas las listas compatibles de"],
       de: ["Einstellungen", "Externe Listen", "Einkäufe synchronisieren", "Im Panel anzeigen",
         "Die Synchronisierung importiert offene Einträge. In Better ToDo erledigte Einträge werden auch in ihrer Quellliste erledigt.",
-        "Die Sichtbarkeit wird in diesem Browser gespeichert.", "Keine externen Listen gefunden."],
+        "Die Sichtbarkeit wird in diesem Browser gespeichert.", "Keine externen Listen gefunden.", "Alle kompatiblen Listen synchronisieren in"],
       fr: ["Paramètres", "Listes externes", "Synchroniser les courses", "Afficher dans le panneau",
         "La synchronisation importe les articles en attente. Les terminer dans Better ToDo les termine aussi dans la liste source.",
-        "La visibilité est enregistrée dans ce navigateur.", "Aucune liste externe trouvée."],
+        "La visibilité est enregistrée dans ce navigateur.", "Aucune liste externe trouvée.", "Synchroniser toutes les listes compatibles de"],
       pt: ["Configurações", "Listas externas", "Sincronizar compras", "Mostrar no painel",
         "A sincronização importa os itens pendentes. Concluí-los no Better ToDo também os conclui na lista de origem.",
-        "A visibilidade é salva neste navegador.", "Nenhuma lista externa encontrada."],
+        "A visibilidade é salva neste navegador.", "Nenhuma lista externa encontrada.", "Sincronizar todas as listas compatíveis de"],
     };
+    const _integrationNames = new Map([
+      ["alexa_devices", "Alexa Devices"], ["bring", "Bring!"], ["caldav", "CalDAV"],
+      ["local_todo", "Local To-do"], ["mealie", "Mealie"],
+    ]);
     const _hiddenListsKey = "better-todo-hidden-external-lists";
 
     const _dueSections = ["overdue", "today", "soon", "scheduled", "pending"];
@@ -1527,7 +1531,7 @@
       }
     }
 
-    customElements.define("better-todo-task-dialog-v130", BetterTodoTaskDialog);
+    customElements.define("better-todo-task-dialog-v140", BetterTodoTaskDialog);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoTaskList
@@ -1714,7 +1718,7 @@
       }
 
       _dialog() {
-        return this.shadowRoot?.querySelector("better-todo-task-dialog-v130");
+        return this.shadowRoot?.querySelector("better-todo-task-dialog-v140");
       }
 
       _openCreate() {
@@ -1947,14 +1951,14 @@
               : html`<p role="status">${this._itemsError ? _boardText(this.hass)[9] : loading}</p>`)
             : (this._card || html`<p role="status">${loading}</p>`)}
           ${this._actionError ? html`<p role="alert">${this._actionError}</p>` : ""}
-          <better-todo-task-dialog-v130
+          <better-todo-task-dialog-v140
             .hass=${this.hass}
             .entityId=${this.entityId}
             .supportsAssignment=${own}
             .users=${this._users}
             .usersError=${this._usersError}
             @item-saved=${() => this._fetchItems()}
-          ></better-todo-task-dialog-v130>
+          ></better-todo-task-dialog-v140>
         `;
       }
 
@@ -2019,7 +2023,7 @@
       }
     }
 
-    customElements.define("better-todo-task-list-v130", BetterTodoTaskList);
+    customElements.define("better-todo-task-list-v140", BetterTodoTaskList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoShoppingList
@@ -2489,21 +2493,31 @@
       }
     }
 
-    customElements.define("better-todo-shopping-list-v130", BetterTodoShoppingList);
+    customElements.define("better-todo-shopping-list-v140", BetterTodoShoppingList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoPanel
     // ═══════════════════════════════════════════════════════════════════════════
 
-    const _panelThemes = ["default", "ocean", "forest", "sunset", "high-contrast"];
+    const _panelThemes = [
+      "default", "orange", "red", "pink", "purple", "deep-purple", "indigo", "blue",
+      "blue-grey", "cyan", "green", "teal", "grey", "brown", "high-contrast",
+    ];
+    const _legacyPanelThemes = new Map([["ocean", "teal"], ["forest", "green"], ["sunset", "orange"]]);
     const _panelThemeKey = "better-todo-panel-theme";
     const _appearanceLabels = {
-      en: ["Appearance", "Default", "Ocean", "Forest", "Sunset", "High contrast"],
-      es: ["Apariencia", "Predeterminado", "Océano", "Bosque", "Atardecer", "Alto contraste"],
-      de: ["Erscheinungsbild", "Standard", "Ozean", "Wald", "Sonnenuntergang", "Hoher Kontrast"],
-      fr: ["Apparence", "Par défaut", "Océan", "Forêt", "Coucher de soleil", "Contraste élevé"],
-      pt: ["Aparência", "Padrão", "Oceano", "Floresta", "Pôr do sol", "Alto contraste"],
+      en: ["Appearance", "Default", "Orange", "Red", "Pink", "Purple", "Deep purple", "Indigo",
+        "Blue", "Blue grey", "Cyan", "Green", "Teal", "Grey", "Brown", "High contrast"],
+      es: ["Apariencia", "Predeterminado", "Naranja", "Rojo", "Rosa", "Púrpura", "Púrpura profundo", "Índigo",
+        "Azul", "Gris azulado", "Cian", "Verde", "Verde azulado", "Gris", "Marrón", "Alto contraste"],
+      de: ["Erscheinungsbild", "Standard", "Orange", "Rot", "Rosa", "Purpur", "Dunkelviolett", "Indigo",
+        "Blau", "Blaugrau", "Cyan", "Grün", "Blaugrün", "Grau", "Braun", "Hoher Kontrast"],
+      fr: ["Apparence", "Par défaut", "Orange", "Rouge", "Rose", "Violet", "Violet profond", "Indigo",
+        "Bleu", "Gris bleuté", "Cyan", "Vert", "Bleu canard", "Gris", "Marron", "Contraste élevé"],
+      pt: ["Aparência", "Padrão", "Laranja", "Vermelho", "Rosa", "Roxo", "Roxo intenso", "Índigo",
+        "Azul", "Cinza azulado", "Ciano", "Verde", "Verde azulado", "Cinza", "Marrom", "Alto contraste"],
     };
+    const _isColorPalette = (theme) => theme !== "default" && theme !== "high-contrast";
 
     class BetterTodoPanel extends LitElement {
       static get properties() {
@@ -2544,7 +2558,8 @@
         this._panelTheme = "default";
         this._themePreview = null;
         try {
-          const theme = localStorage.getItem(_panelThemeKey);
+          const savedTheme = localStorage.getItem(_panelThemeKey);
+          const theme = _legacyPanelThemes.get(savedTheme) ?? savedTheme;
           if (_panelThemes.includes(theme)) this._panelTheme = theme;
         } catch {
           // The picker still works when browser storage is unavailable.
@@ -2630,10 +2645,21 @@
             type: "better_todo/list_settings", entity_id: request.entityId,
           });
           if (this._externalLists !== request) return;
-          const lists = [...result.external_lists].sort((a, b) =>
-            a.integration.localeCompare(b.integration) || a.name.localeCompare(b.name));
+          const lists = result.external_lists;
+          const byIntegration = new Map();
+          for (const list of lists) {
+            if (!byIntegration.has(list.integration)) byIntegration.set(list.integration, []);
+            byIntegration.get(list.integration).push(list);
+          }
+          const groups = Array.from(byIntegration, ([domain, sources]) => ({
+            domain,
+            name: this.hass.localize(`component.${domain}.title`) || _integrationNames.get(domain)
+              || domain.split("_").map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(" "),
+            lists: sources.sort((a, b) => a.name.localeCompare(b.name)),
+            eligible: sources.filter((list) => list.can_sync).map((list) => list.entity_id),
+          })).sort((a, b) => a.name.localeCompare(b.name));
           this._externalLists = {
-            entityId: request.entityId, lists,
+            entityId: request.entityId, lists, groups,
             enabled: new Set(lists.filter((list) => list.enabled).map((list) => list.entity_id)),
             hidden: new Set(this._hiddenLists),
           };
@@ -2654,6 +2680,15 @@
         if (checked) values.add(entityId);
         else values.delete(entityId);
         this._externalLists = { ...this._externalLists, [field]: values };
+      }
+
+      _changeExternalIntegration(group, checked) {
+        const enabled = new Set(this._externalLists.enabled);
+        for (const entityId of group.eligible) {
+          if (checked) enabled.add(entityId);
+          else enabled.delete(entityId);
+        }
+        this._externalLists = { ...this._externalLists, enabled };
       }
 
       async _saveExternalLists(event) {
@@ -2684,7 +2719,7 @@
       }
 
       _renderPanelSettings(appearance, labels) {
-        const [settings, external, sync, visible, syncHelp, visibilityHelp, empty] = labels;
+        const [settings, external, sync, visible, syncHelp, visibilityHelp, empty, syncAll] = labels;
         const cancel = this.hass?.localize("ui.common.cancel") || "Cancel";
         const save = this.hass?.localize("ui.common.save") || "Save";
         const current = this._externalLists;
@@ -2711,18 +2746,32 @@
               ${current?.loading ? html`<p role="status">${this.hass?.localize("ui.common.loading") || "Loading…"}</p>` : ""}
               ${current?.lists?.length ? html`
                 <p class="settings-help">${syncHelp} ${visibilityHelp}</p>
-                <fieldset class="external-list-options" ?disabled=${current.saving}>
-                  ${current.lists.map((list) => html`
-                    <div class="external-list-option" role="group" aria-label=${list.name}>
-                      <strong>${list.name}</strong> <small>${list.entity_id}</small>
-                      <label><input type="checkbox" .checked=${current.enabled.has(list.entity_id)}
-                        ?disabled=${!list.can_sync}
-                        @change=${(event) => this._changeExternalList("enabled", list.entity_id, event.target.checked)}>${sync}</label>
-                      <label><input type="checkbox" .checked=${!current.hidden.has(list.entity_id)}
-                        @change=${(event) => this._changeExternalList("hidden", list.entity_id, !event.target.checked)}>${visible}</label>
-                    </div>
-                  `)}
-                </fieldset>
+                ${current.groups.map((group) => {
+                  const selected = group.eligible.filter((entityId) => current.enabled.has(entityId)).length;
+                  const all = selected > 0 && selected === group.eligible.length;
+                  return html`
+                    <fieldset class="external-list-options" ?disabled=${current.saving}>
+                      <legend>
+                        <label class="external-integration">
+                          <input type="checkbox" name=${group.domain} .checked=${all} .indeterminate=${selected > 0 && !all}
+                            ?disabled=${!group.eligible.length} aria-label=${`${syncAll} ${group.name}`}
+                            @change=${(event) => this._changeExternalIntegration(group, event.target.checked)}>
+                          ${group.name}
+                        </label>
+                      </legend>
+                      ${group.lists.map((list) => html`
+                        <div class="external-list-option" role="group" aria-label=${list.name}>
+                          <strong>${list.name}</strong> <small>${list.entity_id}</small>
+                          <label><input type="checkbox" .checked=${current.enabled.has(list.entity_id)}
+                            ?disabled=${current.saving || !list.can_sync}
+                            @change=${(event) => this._changeExternalList("enabled", list.entity_id, event.target.checked)}>${sync}</label>
+                          <label><input type="checkbox" .checked=${!current.hidden.has(list.entity_id)}
+                            @change=${(event) => this._changeExternalList("hidden", list.entity_id, !event.target.checked)}>${visible}</label>
+                        </div>
+                      `)}
+                    </fieldset>
+                  `;
+                })}
               ` : current?.lists ? html`<p>${empty}</p>` : ""}
               ${current?.error ? html`<p role="alert">${current.error}</p>` : ""}
               <div class="settings-actions">
@@ -2921,7 +2970,8 @@
                       .checked=${theme === (this._themePreview ?? this._panelTheme)}
                       @change=${() => { this._themePreview = theme; }}>
                     <span>${themeNames[index]}</span>
-                    <span class="theme-swatches" aria-hidden="true" data-theme=${theme}>
+                    <span class="theme-swatches" aria-hidden="true" data-theme=${theme}
+                      ?data-palette=${_isColorPalette(theme)}>
                       <span></span><span></span><span></span>
                     </span>
                   </label>
@@ -3003,10 +3053,11 @@
         const isShopping = this._isShoppingList(this._selectedEntityId);
         const language = this.hass?.locale?.language?.split("-")[0];
         const [appearance, ...themeNames] = _appearanceLabels[language] || _appearanceLabels.en;
+        const theme = this._themePreview ?? this._panelTheme;
         const externalLabels = _externalListLabels[language] || _externalListLabels.en;
         return html`
           <div class="shell ${this._compact ? "compact" : ""}" ?data-dark=${this.hass?.themes?.darkMode}
-            data-theme=${this._themePreview ?? this._panelTheme}>
+            data-theme=${theme} ?data-palette=${_isColorPalette(theme)}>
             <aside class="sidebar">
               <div class="panel-heading">
                 <div class="brand">
@@ -3064,15 +3115,15 @@
             </aside>
             <main class="workspace">
               ${this._selectedEntityId ? isShopping ? html`
-                <better-todo-shopping-list-v130 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-shopping-list-v140 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-shopping-list-v130>
+                </better-todo-shopping-list-v140>
               ` : html`
-                <better-todo-task-list-v130 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-task-list-v140 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-task-list-v130>
+                </better-todo-task-list-v140>
               ` : html`<p>${this.hass?.localize("ui.panel.todo.no_lists") || "No lists found."}</p>`}
             </main>
             ${this._renderListSettings()}
@@ -3103,41 +3154,40 @@
             --bt-primary: #8734a0; --bt-lilac: #48304f; --bt-peach: #573a34;
             --bt-avatar: #755089; --bt-avatar-warm: #8e5544; --bt-done: #c0ed5e;
           }
-          [data-theme="ocean"] {
-            --bt-canvas: #eaf6fb; --bt-surface: #f8fdff; --bt-ink: #112e3e; --bt-muted: #415c6e;
-            --bt-neutral: #dceef5; --bt-border: #a8c6d6; --bt-accent: #005c73;
-            --bt-primary: #00647c; --bt-lilac: #ccecf4; --bt-peach: #d8efdb; --bt-done: #087057;
-            --bt-sidebar: #103e53; --bt-sidebar-active: #17677c; --bt-sidebar-hover: #18546d;
+          /* Homebridge UI palette seeds adapted to Better ToDo's panel tokens. */
+          [data-theme="orange"]      { --bt-hue: #ff9800; --bt-shade: #ef6c00; --bt-night-hue: #ffa000; }
+          [data-theme="red"]         { --bt-hue: #f44336; --bt-shade: #d32f2f; --bt-night-hue: #d32f2f; }
+          [data-theme="pink"]        { --bt-hue: #e91e63; --bt-shade: #c2185b; --bt-night-hue: #c2185b; }
+          [data-theme="purple"]      { --bt-hue: #9c27b0; --bt-shade: #421367; --bt-night-hue: #9c27b0; }
+          [data-theme="deep-purple"] { --bt-hue: #673ab7; --bt-shade: #4527a0; --bt-night-hue: #673ab7; }
+          [data-theme="indigo"]      { --bt-hue: #3f51b5; --bt-shade: #303f9f; --bt-night-hue: #3f51b5; }
+          [data-theme="blue"]        { --bt-hue: #4949af; --bt-shade: #000070; --bt-night-hue: #2196f3; }
+          [data-theme="blue-grey"]   { --bt-hue: #607d8b; --bt-shade: #455a64; --bt-night-hue: #607d8b; }
+          [data-theme="cyan"]        { --bt-hue: #00bcd4; --bt-shade: #00838f; --bt-night-hue: #00838f; }
+          [data-theme="green"]       { --bt-hue: #4caf50; --bt-shade: #388e3c; --bt-night-hue: #388e3c; }
+          [data-theme="teal"]        { --bt-hue: #009688; --bt-shade: #00695c; --bt-night-hue: #009688; }
+          [data-theme="grey"]        { --bt-hue: #9e9e9e; --bt-shade: #616161; --bt-night-hue: #9e9e9e; }
+          [data-theme="brown"]       { --bt-hue: #795548; --bt-shade: #4e342e; --bt-night-hue: #795548; }
+          [data-palette] {
+            --bt-canvas: #f3f4f6; --bt-surface: #fff; --bt-ink: #20242c; --bt-muted: #4b5563;
+            --bt-neutral: #eceef2; --bt-border: #c6ccd5; --bt-done: #28703f;
+            --bt-primary: color-mix(in srgb, var(--bt-shade) 72%, black);
+            --bt-accent: var(--bt-primary);
+            --bt-lilac: color-mix(in srgb, var(--bt-hue) 15%, white);
+            --bt-peach: color-mix(in srgb, var(--bt-hue) 9%, white);
+            --bt-sidebar: color-mix(in srgb, var(--bt-shade) 62%, black);
+            --bt-sidebar-hover: color-mix(in srgb, var(--bt-hue) 16%, var(--bt-sidebar));
+            --bt-sidebar-active: color-mix(in srgb, var(--bt-hue) 24%, var(--bt-sidebar));
           }
-          :is(.shell[data-dark], .shell[data-dark] .theme-swatches)[data-theme="ocean"] {
-            --bt-canvas: #0e1b2d; --bt-surface: #182b40; --bt-ink: #eaf8ff; --bt-muted: #bed4e3;
-            --bt-neutral: #132338; --bt-border: #526f86; --bt-accent: #70e0dc;
-            --bt-primary: #70e0dc; --bt-lilac: #25495d; --bt-peach: #234743; --bt-done: #81e8ba;
-            --bt-sidebar: #101f36; --bt-sidebar-active: #255675; --bt-sidebar-hover: #1d415b;
-          }
-          [data-theme="forest"] {
-            --bt-canvas: #f7f5e9; --bt-surface: #fffef7; --bt-ink: #233321; --bt-muted: #506048;
-            --bt-neutral: #e8eddd; --bt-border: #aebda5; --bt-accent: #285936;
-            --bt-primary: #306442; --bt-lilac: #d7e9d4; --bt-peach: #efe3ba; --bt-done: #386a35;
-            --bt-sidebar: #24432e; --bt-sidebar-active: #3b694a; --bt-sidebar-hover: #30583d;
-          }
-          :is(.shell[data-dark], .shell[data-dark] .theme-swatches)[data-theme="forest"] {
-            --bt-canvas: #17271e; --bt-surface: #25382a; --bt-ink: #f2faec; --bt-muted: #c6d9c0;
-            --bt-neutral: #1e2d23; --bt-border: #648069; --bt-accent: #b1d8a7;
-            --bt-primary: #b1d8a7; --bt-lilac: #39533c; --bt-peach: #4d4228; --bt-done: #b6e18c;
-            --bt-sidebar: #13291e; --bt-sidebar-active: #3b5a43; --bt-sidebar-hover: #294634;
-          }
-          [data-theme="sunset"] {
-            --bt-canvas: #fbefe2; --bt-surface: #fffbf5; --bt-ink: #45271f; --bt-muted: #755147;
-            --bt-neutral: #f5e3d7; --bt-border: #d5aca0; --bt-accent: #963d2e;
-            --bt-primary: #a24232; --bt-lilac: #f7d7cc; --bt-peach: #f6e0b7; --bt-done: #4f6029;
-            --bt-sidebar: #613429; --bt-sidebar-active: #8f483a; --bt-sidebar-hover: #783e32;
-          }
-          :is(.shell[data-dark], .shell[data-dark] .theme-swatches)[data-theme="sunset"] {
-            --bt-canvas: #281b1a; --bt-surface: #3b2925; --bt-ink: #fff2e8; --bt-muted: #e5c8bb;
-            --bt-neutral: #31211e; --bt-border: #8c6558; --bt-accent: #ffad98;
-            --bt-primary: #ffad98; --bt-lilac: #5d3532; --bt-peach: #594128; --bt-done: #d2df9d;
-            --bt-sidebar: #38201e; --bt-sidebar-active: #784337; --bt-sidebar-hover: #63382e;
+          :is(.shell[data-dark], .shell[data-dark] .theme-swatches)[data-palette] {
+            --bt-canvas: #141414; --bt-surface: #242424; --bt-ink: #f5f5f5; --bt-muted: #c1c1c1;
+            --bt-neutral: #2b2b2b; --bt-border: #5d5d5d; --bt-done: #a4dfb2;
+            --bt-primary: color-mix(in srgb, var(--bt-night-hue) 57%, white);
+            --bt-lilac: color-mix(in srgb, var(--bt-night-hue) 27%, #242424);
+            --bt-peach: color-mix(in srgb, var(--bt-night-hue) 15%, #242424);
+            --bt-sidebar: #191919;
+            --bt-sidebar-hover: color-mix(in srgb, var(--bt-night-hue) 18%, var(--bt-sidebar));
+            --bt-sidebar-active: color-mix(in srgb, var(--bt-night-hue) 36%, var(--bt-sidebar));
           }
           [data-theme="high-contrast"] {
             --bt-canvas: #fff; --bt-surface: #fff; --bt-ink: #000; --bt-muted: #222;
@@ -3238,11 +3288,15 @@
           .appearance-dialog::backdrop, .panel-settings::backdrop, .external-lists::backdrop { background: #0004; }
           .list-settings h2, .appearance-dialog h2, .panel-settings h2, .external-lists h2 { margin: 0 0 16px; font-size: 1.25rem; }
           .appearance-dialog form, .theme-options { display: grid; gap: 8px; }
+          .appearance-dialog { width: min(560px, calc(100% - 28px)); }
+          .theme-options { grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr)); }
           .settings-sections { display: grid; gap: 8px; }
-          .external-list-options { border: 0; padding: 0; margin: 0; min-width: 0; }
-          .external-list-option { display: grid; gap: 4px; border-top: 1px solid var(--divider-color); padding: 10px 0; }
+          .external-list-options { border: 1px solid var(--bt-border); border-radius: 10px; padding: 0 12px; margin: 0 0 12px; min-width: 0; }
+          .external-integration { font-weight: 700; }
+          .external-list-option { display: grid; gap: 4px; border-top: 1px solid var(--bt-border); padding: 10px 0; }
+          .external-list-option:first-of-type { border-top: 0; }
           .external-list-option small { color: var(--secondary-text-color); overflow-wrap: anywhere; }
-          .external-list-option label { display: flex; align-items: center; gap: 6px; }
+          .external-list-option label, .external-integration { display: flex; align-items: center; gap: 6px; }
           .theme-option {
             display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center;
             min-height: 44px; box-sizing: border-box; padding: 6px 8px; cursor: pointer;
@@ -3286,7 +3340,7 @@
       }
     }
 
-    customElements.define("better-todo-panel-v130", BetterTodoPanel);
+    customElements.define("better-todo-panel-v140", BetterTodoPanel);
   }
 
   // ── Registration entry point ────────────────────────────────────────────────
