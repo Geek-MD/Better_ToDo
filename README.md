@@ -22,14 +22,14 @@ A custom Home Assistant integration that provides a **local, file-based to-do li
 
 It builds on the built-in Local To-do integration. When you complete a recurring task, Better ToDo keeps the finished occurrence in the list and schedules the next one. [Local To-do documentation](https://www.home-assistant.io/integrations/local_todo)
 
-Version **1.3.0** adds shopping synchronization with external Home Assistant lists. Open **Settings** in the Better ToDo sidebar to manage external lists or choose a theme under **Appearance**.
+Version **1.4.0** adds 13 color palettes inspired by Homebridge UI. Preview and select them under **Settings → Appearance** in the Better ToDo sidebar.
 
 ---
 
 ## ✨ Features
 
 - **Custom sidebar panel** – open *Better ToDo* at `/better-todo` to switch lists from the sidebar and manage tasks on the board. The selected list shows a progress meter, due dates, and recurrence indicators. The panel adapts to narrow screens and Home Assistant's dark mode. Lists supplied by other integrations use Home Assistant's native card inside the new layout.
-- **Panel appearance** – choose **Default**, **Ocean**, **Forest**, **Sunset**, or **High contrast** under **Settings → Appearance**. Each option shows background, sidebar, and accent swatches for the current Home Assistant light or dark mode. Preview the change across the panel, then select **Save** to remember it in this browser or **Cancel** to restore the previous theme. Cards for external lists can retain their native Home Assistant styling.
+- **Panel appearance** – choose **Default**, **High contrast**, or one of 13 palettes inspired by [Homebridge UI](https://github.com/homebridge/homebridge-config-ui-x/blob/latest/ui/src/scss/themes/themes-light.scss#L349-L361) under **Settings → Appearance**. Preview the colors in the current Home Assistant light or dark mode and select **Save** to remember your choice in this browser. Saved Ocean, Forest, and Sunset themes open as Teal, Green, and Orange respectively. External list cards can retain their native Home Assistant styling.
 - **External lists** – select shopping sources and show or hide individual external shopping and task lists from **Settings → External lists**.
 - **Completed tasks** – completed tasks appear crossed out below active tasks in their own column or shopping category. Use **Hide completed** or **Show completed** to change their visibility across the panel. The preference lasts for the browser session, and hiding tasks does not change the progress calculation.
 - **Due-date sections** – each unassigned or assignee column on Better ToDo task lists shows overdue tasks, tasks due today, tasks due from tomorrow through the next seven calendar days, tasks scheduled further out, and tasks without a due date. Each task appears once and empty sections are hidden. Date-only tasks remain due through the end of their day. Timed tasks become overdue at their due time. The panel uses the time zone selected in Home Assistant.
