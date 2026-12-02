@@ -29,7 +29,7 @@
   function _definePanel() {
     // Keep this release's tags separate from older bundles already registered
     // by Home Assistant in the same browser tab.
-    if (customElements.get("better-todo-panel-v110")) return;
+    if (customElements.get("better-todo-panel-v120")) return;
 
     const LitElement = _getLitElementBase();
     if (!LitElement) return;
@@ -497,7 +497,7 @@
         border-radius: 10px; background: transparent; color: var(--bt-ink);
         font: inherit; font-weight: 650; cursor: pointer;
       }
-      .board-button.primary { background: var(--bt-primary); color: white; border-color: transparent; }
+      .board-button.primary { background: var(--bt-primary); color: var(--bt-on-primary); border-color: transparent; }
       .board-button:disabled, .task-check:disabled { opacity: .5; cursor: default; }
       .board-progress {
         display: flex; align-items: center; gap: clamp(12px, 3vw, 26px);
@@ -511,7 +511,8 @@
       }
       .progress-check {
         position: absolute; inset-inline-end: 7%; inset-block-end: 7%; display: grid;
-        place-items: center; border-radius: 50%; color: #303900; background: #c6ed33;
+        place-items: center; border-radius: 50%;
+        color: var(--bt-progress-ink); background: var(--bt-progress-badge);
         font-size: .48em;
       }
       .progress-content { flex: 1; min-width: 0; }
@@ -519,11 +520,11 @@
       .progress-content p { margin: 5px 0; color: var(--bt-muted); }
       progress {
         appearance: none; flex: 1; min-width: 0; height: 12px; overflow: hidden; border: 0;
-        border-radius: 999px; background: var(--bt-lilac); accent-color: #a6c522;
+        border-radius: 999px; background: var(--bt-lilac); accent-color: var(--bt-progress-accent);
       }
       progress::-webkit-progress-bar { background: var(--bt-lilac); }
-      progress::-webkit-progress-value { background: #b4da26; border-radius: 999px; }
-      progress::-moz-progress-bar { background: #b4da26; border-radius: 999px; }
+      progress::-webkit-progress-value { background: var(--bt-progress-fill); border-radius: 999px; }
+      progress::-moz-progress-bar { background: var(--bt-progress-fill); border-radius: 999px; }
       .task-check {
         border: 0; background: transparent; color: var(--bt-ink); flex: 0 0 auto;
         display: grid; place-items: center; width: 38px; height: 42px; padding: 0;
@@ -1348,7 +1349,7 @@
           .close-dialog {
             display: grid; place-items: center; width: 42px; height: 42px;
             border: 0; border-radius: 9px; background: transparent;
-            color: var(--primary-text-color); font-size: 20px; cursor: pointer;
+            color: var(--bt-editor-ink, var(--primary-text-color)); font-size: 20px; cursor: pointer;
           }
 
           .dlg-header {
@@ -1362,7 +1363,7 @@
             flex: 1;
             font-size: 1.2rem;
             font-weight: 500;
-            color: var(--primary-text-color);
+            color: var(--bt-editor-ink, var(--primary-text-color));
           }
 
           .dlg-body {
@@ -1385,21 +1386,21 @@
             font-weight: 500;
             letter-spacing: 0.04em;
             text-transform: uppercase;
-            color: var(--secondary-text-color);
+            color: var(--bt-editor-muted, var(--secondary-text-color));
           }
 
           .req {
-            color: var(--error-color, #b00020);
+            color: var(--bt-overdue, var(--error-color, #b00020));
             margin-left: 2px;
           }
 
           .inp {
             width: 100%;
             padding: 8px 12px;
-            border: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
+            border: 1px solid var(--bt-editor-border, var(--divider-color, rgba(0, 0, 0, 0.12)));
             border-radius: 8px;
-            background: var(--input-fill-color, var(--secondary-background-color, #f5f5f5));
-            color: var(--primary-text-color);
+            background: var(--bt-editor-neutral, var(--input-fill-color, var(--secondary-background-color, #f5f5f5)));
+            color: var(--bt-editor-ink, var(--primary-text-color));
             font-size: 0.95rem;
             font-family: inherit;
             box-sizing: border-box;
@@ -1408,7 +1409,7 @@
             -webkit-appearance: none;
           }
 
-          .inp:focus { border-color: var(--primary-color); }
+          .inp:focus { border-color: var(--bt-editor-accent, var(--primary-color)); }
 
           .inp:disabled { opacity: 0.55; }
 
@@ -1445,10 +1446,10 @@
 
           .day {
             padding: 4px 10px;
-            border: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
+            border: 1px solid var(--bt-editor-border, var(--divider-color, rgba(0, 0, 0, 0.12)));
             border-radius: 16px;
             background: transparent;
-            color: var(--primary-text-color);
+            color: var(--bt-editor-ink, var(--primary-text-color));
             cursor: pointer;
             font-size: 0.82rem;
             font-family: inherit;
@@ -1456,15 +1457,15 @@
           }
 
           .day--on {
-            background: var(--primary-color);
-            color: var(--text-primary-color, #fff);
-            border-color: var(--primary-color);
+            background: var(--bt-editor-primary, var(--primary-color));
+            color: var(--bt-editor-on-primary, var(--text-primary-color, #fff));
+            border-color: var(--bt-editor-primary, var(--primary-color));
           }
 
           .day:disabled { opacity: 0.5; cursor: default; }
 
           .err {
-            color: var(--error-color, #b00020);
+            color: var(--bt-overdue, var(--error-color, #b00020));
             font-size: 0.85rem;
             margin: 0;
           }
@@ -1492,14 +1493,14 @@
 
           .btn-ghost {
             background: transparent;
-            color: var(--primary-text-color);
+            color: var(--bt-editor-ink, var(--primary-text-color));
           }
 
-          .btn-ghost:hover:not(:disabled) { background: var(--secondary-background-color); }
+          .btn-ghost:hover:not(:disabled) { background: var(--bt-editor-neutral, var(--secondary-background-color)); }
 
           .btn-primary {
-            background: var(--primary-color);
-            color: var(--text-primary-color, #fff);
+            background: var(--bt-editor-primary, var(--primary-color));
+            color: var(--bt-editor-on-primary, var(--text-primary-color, #fff));
           }
 
           .btn-primary:hover:not(:disabled) { opacity: 0.85; }
@@ -1507,7 +1508,7 @@
       }
     }
 
-    customElements.define("better-todo-task-dialog-v110", BetterTodoTaskDialog);
+    customElements.define("better-todo-task-dialog-v120", BetterTodoTaskDialog);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoTaskList
@@ -1694,7 +1695,7 @@
       }
 
       _dialog() {
-        return this.shadowRoot?.querySelector("better-todo-task-dialog-v110");
+        return this.shadowRoot?.querySelector("better-todo-task-dialog-v120");
       }
 
       _openCreate() {
@@ -1927,14 +1928,14 @@
               : html`<p role="status">${this._itemsError ? _boardText(this.hass)[9] : loading}</p>`)
             : (this._card || html`<p role="status">${loading}</p>`)}
           ${this._actionError ? html`<p role="alert">${this._actionError}</p>` : ""}
-          <better-todo-task-dialog-v110
+          <better-todo-task-dialog-v120
             .hass=${this.hass}
             .entityId=${this.entityId}
             .supportsAssignment=${own}
             .users=${this._users}
             .usersError=${this._usersError}
             @item-saved=${() => this._fetchItems()}
-          ></better-todo-task-dialog-v110>
+          ></better-todo-task-dialog-v120>
         `;
       }
 
@@ -1966,7 +1967,7 @@
             margin: 9px 9px 0; padding: 4px 8px; border-radius: 7px;
             width: fit-content; color: var(--bt-muted); font-size: .86em;
           }
-          [data-due-status="overdue"] h3 { color: var(--error-color, #bd3232); background: var(--bt-surface); }
+          [data-due-status="overdue"] h3 { color: var(--bt-overdue, var(--error-color, #bd3232)); background: var(--bt-surface); }
           [data-due-status="today"] h3 { color: var(--bt-ink); background: var(--bt-peach); }
           [data-due-status="soon"] h3 { color: var(--bt-ink); background: var(--bt-lilac); }
           .assignment-column p { margin: 8px 12px 16px; color: var(--bt-muted); }
@@ -1999,7 +2000,7 @@
       }
     }
 
-    customElements.define("better-todo-task-list-v110", BetterTodoTaskList);
+    customElements.define("better-todo-task-list-v120", BetterTodoTaskList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoShoppingList
@@ -2469,11 +2470,21 @@
       }
     }
 
-    customElements.define("better-todo-shopping-list-v110", BetterTodoShoppingList);
+    customElements.define("better-todo-shopping-list-v120", BetterTodoShoppingList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoPanel
     // ═══════════════════════════════════════════════════════════════════════════
+
+    const _panelThemes = ["default", "ocean", "forest", "sunset", "high-contrast"];
+    const _panelThemeKey = "better-todo-panel-theme";
+    const _appearanceLabels = {
+      en: ["Appearance", "Default", "Ocean", "Forest", "Sunset", "High contrast"],
+      es: ["Apariencia", "Predeterminado", "Océano", "Bosque", "Atardecer", "Alto contraste"],
+      de: ["Erscheinungsbild", "Standard", "Ozean", "Wald", "Sonnenuntergang", "Hoher Kontrast"],
+      fr: ["Apparence", "Par défaut", "Océan", "Forêt", "Coucher de soleil", "Contraste élevé"],
+      pt: ["Aparência", "Padrão", "Oceano", "Floresta", "Pôr do sol", "Alto contraste"],
+    };
 
     class BetterTodoPanel extends LitElement {
       static get properties() {
@@ -2487,6 +2498,8 @@
           _savingList: { state: true },
           _listError: { state: true },
           _listSettings: { state: true },
+          _panelTheme: { state: true },
+          _themePreview: { state: true },
         };
       }
 
@@ -2499,6 +2512,14 @@
         this._savingList = false;
         this._listError = "";
         this._listSettings = null;
+        this._panelTheme = "default";
+        this._themePreview = null;
+        try {
+          const theme = localStorage.getItem(_panelThemeKey);
+          if (_panelThemes.includes(theme)) this._panelTheme = theme;
+        } catch {
+          // The picker still works when browser storage is unavailable.
+        }
         try {
           this._selectedEntityId = sessionStorage.getItem("better-todo-selected-entity");
           this._hideCompleted = sessionStorage.getItem("better-todo-hide-completed") === "true";
@@ -2695,6 +2716,63 @@
         }
       }
 
+      async _openAppearance() {
+        if (this._themePreview !== null) return;
+        this._themePreview = this._panelTheme;
+        await this.updateComplete;
+        if (this.isConnected && this._themePreview !== null) {
+          this.shadowRoot.querySelector(".appearance-dialog").showModal();
+        }
+      }
+
+      _closeAppearance() {
+        this.shadowRoot?.querySelector(".appearance-dialog")?.close();
+        this._themePreview = null;
+      }
+
+      _saveAppearance(event) {
+        event.preventDefault();
+        if (!_panelThemes.includes(this._themePreview)) return;
+        this._panelTheme = this._themePreview;
+        try {
+          localStorage.setItem(_panelThemeKey, this._panelTheme);
+        } catch {
+          // Keep the chosen theme active for this panel instance.
+        }
+        this._closeAppearance();
+      }
+
+      _renderAppearance(appearance, themeNames) {
+        const L = (key, fallback) => this.hass?.localize(key) || fallback;
+        return html`
+          <dialog class="appearance-dialog" aria-labelledby="better-todo-appearance-title"
+            @cancel=${(event) => { event.preventDefault(); this._closeAppearance(); }}>
+            <h2 id="better-todo-appearance-title">${appearance}</h2>
+            <form @submit=${this._saveAppearance}>
+              <div class="theme-options" role="radiogroup" aria-labelledby="better-todo-appearance-title">
+                ${_panelThemes.map((theme, index) => html`
+                  <label class="theme-option">
+                    <input type="radio" name="theme" value=${theme}
+                      .checked=${theme === (this._themePreview ?? this._panelTheme)}
+                      @change=${() => { this._themePreview = theme; }}>
+                    <span>${themeNames[index]}</span>
+                    <span class="theme-swatches" aria-hidden="true" data-theme=${theme}>
+                      <span></span><span></span><span></span>
+                    </span>
+                  </label>
+                `)}
+              </div>
+              <div class="settings-actions">
+                <button type="button" class="board-button" @click=${this._closeAppearance}>
+                  ${L("ui.common.cancel", "Cancel")}
+                </button>
+                <button type="submit" class="board-button primary">${L("ui.common.save", "Save")}</button>
+              </div>
+            </form>
+          </dialog>
+        `;
+      }
+
       async _revealNewList() {
         this._creatingList = true;
         this._listError = "";
@@ -2743,6 +2821,7 @@
         super.disconnectedCallback();
         this._resizeObserver.disconnect();
         if (this._listSettings) this._closeListSettings();
+        if (this._themePreview !== null) this._closeAppearance();
       }
 
       willUpdate(changedProps) {
@@ -2756,21 +2835,29 @@
         const lists = this._getTodoLists();
         const [myLists, newList] = _boardText(this.hass);
         const isShopping = this._isShoppingList(this._selectedEntityId);
+        const language = this.hass?.locale?.language?.split("-")[0];
+        const [appearance, ...themeNames] = _appearanceLabels[language] || _appearanceLabels.en;
         return html`
-          <div class="shell ${this._compact ? "compact" : ""}" ?data-dark=${this.hass?.themes?.darkMode}>
+          <div class="shell ${this._compact ? "compact" : ""}" ?data-dark=${this.hass?.themes?.darkMode}
+            data-theme=${this._themePreview ?? this._panelTheme}>
             <aside class="sidebar">
-              <div class="brand">
-                ${(this.narrow || this.hass?.dockedSidebar === "always_hidden") &&
-                  !this.hass?.kioskMode && !this.hass?.auth?.external?.config?.hasSidebar
-                  ? html`
-                    <button type="button" class="menu-toggle"
-                      aria-label=${this.hass?.localize("ui.sidebar.sidebar_toggle") || "Toggle sidebar"}
-                      @click=${() => this.dispatchEvent(new Event("hass-toggle-menu", { bubbles: true, composed: true }))}>
-                      ${_icon("bars")}
-                    </button>
-                  ` : ""}
-                <span class="brand-mark">${_icon("squareCheck")}</span>
-                <span>Better ToDo</span>
+              <div class="panel-heading">
+                <div class="brand">
+                  ${(this.narrow || this.hass?.dockedSidebar === "always_hidden") &&
+                    !this.hass?.kioskMode && !this.hass?.auth?.external?.config?.hasSidebar
+                    ? html`
+                      <button type="button" class="menu-toggle"
+                        aria-label=${this.hass?.localize("ui.sidebar.sidebar_toggle") || "Toggle sidebar"}
+                        @click=${() => this.dispatchEvent(new Event("hass-toggle-menu", { bubbles: true, composed: true }))}>
+                        ${_icon("bars")}
+                      </button>
+                    ` : ""}
+                  <span class="brand-mark">${_icon("squareCheck")}</span>
+                  <span>Better ToDo</span>
+                </div>
+                <button type="button" class="appearance-button" aria-haspopup="dialog" @click=${this._openAppearance}>
+                  ${_icon("gear")} ${appearance}
+                </button>
               </div>
               <div class="list-links">
                 <h2>${myLists}</h2>
@@ -2810,18 +2897,19 @@
             </aside>
             <main class="workspace">
               ${this._selectedEntityId ? isShopping ? html`
-                <better-todo-shopping-list-v110 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-shopping-list-v120 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-shopping-list-v110>
+                </better-todo-shopping-list-v120>
               ` : html`
-                <better-todo-task-list-v110 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-task-list-v120 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-task-list-v110>
+                </better-todo-task-list-v120>
               ` : html`<p>${this.hass?.localize("ui.panel.todo.no_lists") || "No lists found."}</p>`}
             </main>
             ${this._renderListSettings()}
+            ${this._renderAppearance(appearance, themeNames)}
           </div>
         `;
       }
@@ -2829,29 +2917,104 @@
       static get styles() {
         return [_boardStyles, css`
           :host { display: block; }
-          .shell {
+          .shell, .theme-swatches {
             --bt-canvas: #fbf5ef; --bt-surface: #fffcf9; --bt-ink: #271629; --bt-muted: #685a69;
             --bt-neutral: #f2eae4; --bt-border: #e9dcd9; --bt-accent: #5b2167;
             --bt-primary: #732487; --bt-lilac: #eadaf6; --bt-peach: #fbe3d0;
             --bt-avatar: #d3a5ee; --bt-avatar-warm: #ffc59c; --bt-done: #628723;
-            min-height: 100dvh; box-sizing: border-box; display: grid;
-            grid-template-columns: clamp(165px, 19%, 248px) minmax(0, 1fr);
-            background: var(--bt-canvas); color: var(--bt-ink);
+            --bt-on-primary: #fff;
+            --bt-sidebar: #35123e; --bt-sidebar-ink: #fff6ff; --bt-sidebar-muted: #e8cbed;
+            --bt-sidebar-mark: #e1bdff; --bt-sidebar-focus: #d6eb77;
+            --bt-sidebar-active: #81468c; --bt-sidebar-hover: #53265e; --bt-sidebar-action: #ecd6f9;
+            --bt-progress-ink: #303900; --bt-progress-badge: #c6ed33;
+            --bt-progress-accent: #a6c522; --bt-progress-fill: #b4da26;
           }
-          .shell[data-dark] {
+          .shell[data-dark], .shell[data-dark] .theme-swatches {
             --bt-canvas: #211b25; --bt-surface: #33283a; --bt-ink: #f8eefb; --bt-muted: #d4c4d5;
             --bt-neutral: #2c2231; --bt-border: #55465c; --bt-accent: #e3b0f3;
             --bt-primary: #8734a0; --bt-lilac: #48304f; --bt-peach: #573a34;
             --bt-avatar: #755089; --bt-avatar-warm: #8e5544; --bt-done: #c0ed5e;
           }
+          [data-theme="ocean"] {
+            --bt-canvas: #eaf6fb; --bt-surface: #f8fdff; --bt-ink: #112e3e; --bt-muted: #415c6e;
+            --bt-neutral: #dceef5; --bt-border: #a8c6d6; --bt-accent: #005c73;
+            --bt-primary: #00647c; --bt-lilac: #ccecf4; --bt-peach: #d8efdb; --bt-done: #087057;
+            --bt-sidebar: #103e53; --bt-sidebar-active: #17677c; --bt-sidebar-hover: #18546d;
+          }
+          :is(.shell[data-dark], .shell[data-dark] .theme-swatches)[data-theme="ocean"] {
+            --bt-canvas: #0e1b2d; --bt-surface: #182b40; --bt-ink: #eaf8ff; --bt-muted: #bed4e3;
+            --bt-neutral: #132338; --bt-border: #526f86; --bt-accent: #70e0dc;
+            --bt-primary: #70e0dc; --bt-lilac: #25495d; --bt-peach: #234743; --bt-done: #81e8ba;
+            --bt-sidebar: #101f36; --bt-sidebar-active: #255675; --bt-sidebar-hover: #1d415b;
+          }
+          [data-theme="forest"] {
+            --bt-canvas: #f7f5e9; --bt-surface: #fffef7; --bt-ink: #233321; --bt-muted: #506048;
+            --bt-neutral: #e8eddd; --bt-border: #aebda5; --bt-accent: #285936;
+            --bt-primary: #306442; --bt-lilac: #d7e9d4; --bt-peach: #efe3ba; --bt-done: #386a35;
+            --bt-sidebar: #24432e; --bt-sidebar-active: #3b694a; --bt-sidebar-hover: #30583d;
+          }
+          :is(.shell[data-dark], .shell[data-dark] .theme-swatches)[data-theme="forest"] {
+            --bt-canvas: #17271e; --bt-surface: #25382a; --bt-ink: #f2faec; --bt-muted: #c6d9c0;
+            --bt-neutral: #1e2d23; --bt-border: #648069; --bt-accent: #b1d8a7;
+            --bt-primary: #b1d8a7; --bt-lilac: #39533c; --bt-peach: #4d4228; --bt-done: #b6e18c;
+            --bt-sidebar: #13291e; --bt-sidebar-active: #3b5a43; --bt-sidebar-hover: #294634;
+          }
+          [data-theme="sunset"] {
+            --bt-canvas: #fbefe2; --bt-surface: #fffbf5; --bt-ink: #45271f; --bt-muted: #755147;
+            --bt-neutral: #f5e3d7; --bt-border: #d5aca0; --bt-accent: #963d2e;
+            --bt-primary: #a24232; --bt-lilac: #f7d7cc; --bt-peach: #f6e0b7; --bt-done: #4f6029;
+            --bt-sidebar: #613429; --bt-sidebar-active: #8f483a; --bt-sidebar-hover: #783e32;
+          }
+          :is(.shell[data-dark], .shell[data-dark] .theme-swatches)[data-theme="sunset"] {
+            --bt-canvas: #281b1a; --bt-surface: #3b2925; --bt-ink: #fff2e8; --bt-muted: #e5c8bb;
+            --bt-neutral: #31211e; --bt-border: #8c6558; --bt-accent: #ffad98;
+            --bt-primary: #ffad98; --bt-lilac: #5d3532; --bt-peach: #594128; --bt-done: #d2df9d;
+            --bt-sidebar: #38201e; --bt-sidebar-active: #784337; --bt-sidebar-hover: #63382e;
+          }
+          [data-theme="high-contrast"] {
+            --bt-canvas: #fff; --bt-surface: #fff; --bt-ink: #000; --bt-muted: #222;
+            --bt-neutral: #f3f3f3; --bt-border: #000; --bt-accent: #003fca;
+            --bt-primary: #003fca; --bt-lilac: #e5eeff; --bt-peach: #fff3b3; --bt-done: #003fca;
+            --bt-sidebar: #000; --bt-sidebar-active: #003fca; --bt-sidebar-hover: #333;
+          }
+          :is(.shell[data-dark], .shell[data-dark] .theme-swatches)[data-theme="high-contrast"] {
+            --bt-canvas: #000; --bt-surface: #131313; --bt-ink: #fff; --bt-muted: #eee;
+            --bt-neutral: #080808; --bt-border: #fff; --bt-accent: #ffea00;
+            --bt-primary: #ffea00; --bt-lilac: #292929; --bt-peach: #353000; --bt-done: #ffea00;
+            --bt-sidebar: #1d1d1d; --bt-sidebar-active: #443e00; --bt-sidebar-hover: #343434;
+          }
+          .shell:not([data-theme="default"]) {
+            --bt-editor-ink: var(--bt-ink); --bt-editor-muted: var(--bt-muted);
+            --bt-editor-border: var(--bt-border); --bt-editor-neutral: var(--bt-neutral);
+            --bt-editor-accent: var(--bt-accent); --bt-editor-primary: var(--bt-primary);
+            --bt-editor-on-primary: var(--bt-on-primary);
+            --bt-sidebar-ink: #fff; --bt-sidebar-muted: #fff;
+            --bt-sidebar-mark: var(--bt-sidebar-action); --bt-sidebar-focus: var(--bt-sidebar-action);
+            --bt-sidebar-action: var(--bt-lilac);
+            --bt-progress-ink: var(--bt-on-primary); --bt-progress-badge: var(--bt-primary);
+            --bt-progress-accent: var(--bt-primary); --bt-progress-fill: var(--bt-primary);
+            --bt-avatar: var(--bt-lilac); --bt-avatar-warm: var(--bt-peach);
+            --bt-overdue: #a30000;
+          }
+          .shell[data-dark]:not([data-theme="default"]) {
+            --bt-on-primary: #151515;
+            --bt-sidebar-action: var(--bt-primary);
+            --bt-overdue: #ffb3a7;
+          }
+          .shell {
+            min-height: 100dvh; box-sizing: border-box; display: grid;
+            grid-template-columns: clamp(165px, 19%, 248px) minmax(0, 1fr);
+            background: var(--bt-canvas); color: var(--bt-ink);
+          }
           .sidebar {
             display: flex; flex-direction: column; gap: 22px; min-width: 0; padding: 20px 12px;
-            color: #fff6ff; background: #35123e;
+            color: var(--bt-sidebar-ink); background: var(--bt-sidebar);
             border-start-end-radius: 16px; border-end-end-radius: 16px;
           }
+          .panel-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
           .brand { display: flex; align-items: center; gap: 8px; font-size: clamp(1rem, 2vw, 1.4rem); font-weight: 750; }
-          .brand-mark { display: grid; place-items: center; color: #e1bdff; font-size: 1.25em; }
-          .list-links h2 { margin: 0 0 9px 8px; font-size: .95rem; color: #e8cbed; }
+          .brand-mark { display: grid; place-items: center; color: var(--bt-sidebar-mark); font-size: 1.25em; }
+          .list-links h2 { margin: 0 0 9px 8px; font-size: .95rem; color: var(--bt-sidebar-muted); }
           nav { display: grid; gap: 5px; }
           .sidebar button, .sidebar input, .list-picker {
             font: inherit; color: inherit; border: 0; background: transparent; border-radius: 9px;
@@ -2859,7 +3022,7 @@
           .sidebar button { cursor: pointer; min-height: 42px; }
           .sidebar button:disabled { opacity: .65; cursor: default; }
           .sidebar button:focus-visible, .sidebar input:focus-visible, .list-picker:focus-visible {
-            outline: 2px solid #d6eb77; outline-offset: 2px;
+            outline: 2px solid var(--bt-sidebar-focus); outline-offset: 2px;
           }
           nav button {
             display: flex; align-items: center; gap: 10px; padding: 8px; width: 100%;
@@ -2867,32 +3030,61 @@
           }
           nav button span { min-width: 0; overflow-wrap: anywhere; }
           nav button svg { flex: 0 0 auto; }
-          nav button[aria-current="true"] { background: #81468c; font-weight: 700; }
-          nav button:hover:not([aria-current="true"]) { background: #53265e; }
+          nav button[aria-current="true"] { background: var(--bt-sidebar-active); font-weight: 700; }
+          .shell[data-theme="high-contrast"] nav button[aria-current="true"] {
+            box-shadow: inset 0 0 0 2px var(--bt-sidebar-focus);
+          }
+          nav button:hover:not([aria-current="true"]), .sidebar .appearance-button:hover { background: var(--bt-sidebar-hover); }
           .menu-toggle { padding-inline: 8px; }
+          .sidebar .appearance-button {
+            display: inline-flex; align-items: center; gap: 7px;
+            padding: 6px 8px; min-width: 0; text-align: start; overflow-wrap: anywhere;
+          }
+          .appearance-button svg { flex: 0 0 auto; }
           .list-create { margin-block-start: auto; }
           .new-list {
             display: flex; align-items: center; justify-content: center; gap: 8px;
             width: 100%; padding: 8px;
           }
-          .sidebar .new-list, .new-list-form button[type="submit"] { background: #ecd6f9; color: #35123e; font-weight: 700; }
+          .sidebar .new-list, .new-list-form button[type="submit"] {
+            background: var(--bt-sidebar-action); color: var(--bt-sidebar); font-weight: 700;
+          }
           .new-list-form { display: grid; gap: 8px; }
-          .new-list-form input, .list-picker { min-width: 0; width: 100%; box-sizing: border-box; padding: 9px; background: #53265e; }
+          .new-list-form input, .list-picker {
+            min-width: 0; width: 100%; box-sizing: border-box; padding: 9px; background: var(--bt-sidebar-hover);
+          }
           .new-list-form div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
           .new-list-form p { margin: 0; overflow-wrap: anywhere; }
-          .sidebar input::placeholder { color: #e8cbed; }
+          .sidebar input::placeholder { color: var(--bt-sidebar-muted); }
           .workspace {
             width: 100%; max-width: 1480px; min-width: 0; box-sizing: border-box; margin-inline: auto;
             padding: clamp(14px, 3vw, 36px) clamp(12px, 2.5vw, 30px) 36px;
           }
-          .list-settings {
+          .list-settings, .appearance-dialog {
             width: min(430px, calc(100% - 28px)); max-height: calc(100dvh - 28px);
             box-sizing: border-box; padding: clamp(16px, 5vw, 24px); overflow: auto;
             border: 1px solid var(--bt-border); border-radius: 16px;
             background: var(--bt-surface); color: var(--bt-ink); box-shadow: 0 20px 60px #0004;
           }
           .list-settings::backdrop { background: #160b1a99; }
-          .list-settings h2 { margin: 0 0 16px; font-size: 1.25rem; }
+          .appearance-dialog::backdrop { background: #0004; }
+          .list-settings h2, .appearance-dialog h2 { margin: 0 0 16px; font-size: 1.25rem; }
+          .appearance-dialog form, .theme-options { display: grid; gap: 8px; }
+          .theme-option {
+            display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center;
+            min-height: 44px; box-sizing: border-box; padding: 6px 8px; cursor: pointer;
+            border: 1px solid var(--bt-border); border-radius: 8px; overflow-wrap: anywhere;
+          }
+          .theme-option:has(:checked) { background: var(--bt-neutral); border-color: var(--bt-accent); }
+          .theme-option input { margin: 0; accent-color: var(--bt-primary); }
+          .theme-option:focus-within { outline: 2px solid var(--bt-accent); }
+          .theme-swatches { display: flex; gap: 2px; }
+          .theme-swatches span {
+            width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--bt-border);
+          }
+          .theme-swatches span:nth-child(1) { background: var(--bt-canvas); }
+          .theme-swatches span:nth-child(2) { background: var(--bt-sidebar); }
+          .theme-swatches span:nth-child(3) { background: var(--bt-accent); }
           .list-settings form, .list-settings fieldset { display: grid; gap: 8px; }
           .list-settings fieldset { min-width: 0; border: 0; margin: 0; padding: 0; }
           .list-settings p { margin: 0; }
@@ -2912,15 +3104,16 @@
             align-items: center; gap: 8px; border-radius: 0; padding: 10px 12px;
           }
           .compact .list-links { display: none; }
+          .compact .panel-heading { grid-column: 1 / -1; }
           .compact .list-picker { grid-column: 1; }
           .compact .list-create { grid-column: 2; grid-row: 2; margin-block-start: 0; }
           .compact .list-create:has(.new-list-form) { grid-column: 1 / -1; grid-row: auto; }
-          .list-picker option { color: #fff6ff; background: #35123e; }
+          .list-picker option { color: var(--bt-sidebar-ink); background: var(--bt-sidebar); }
         `];
       }
     }
 
-    customElements.define("better-todo-panel-v110", BetterTodoPanel);
+    customElements.define("better-todo-panel-v120", BetterTodoPanel);
   }
 
   // ── Registration entry point ────────────────────────────────────────────────
