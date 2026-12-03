@@ -144,6 +144,20 @@ Checking off an imported item in Better ToDo marks the corresponding item comple
 
 New items created in Better ToDo, edits, deletions, and completions made in the external list stay on their respective sides. Products with the same name from different lists are independent. Disabling a source pauses synchronization and retains the existing links.
 
+#### Use Apple Reminders with Better ToDo
+
+Set up **Reminders Sync** in the **Home Assistant Companion app on your iPhone or iPad**. This iOS Labs feature pairs each Apple Reminders list with an existing Home Assistant `todo.*` entity. [Home Assistant Companion documentation](https://companion.home-assistant.io/docs/integrations/ios-reminders-sync/)
+
+1. In Home Assistant, go to **Settings → Devices & services → Add integration → Local to-do** and create a list such as **Apple Groceries**. This is the source list for Better ToDo's built-in Shopping List. [Local to-do documentation](https://www.home-assistant.io/integrations/local_todo/)
+2. On your iPhone or iPad, open the **Home Assistant** app and go to **Settings → Companion app → Reminders Sync**. Grant the app full access to Reminders when prompted.
+3. Tap **Add**. Choose your Home Assistant server if prompted, select the **Groceries** list from Apple Reminders and **Apple Groceries** as the Home Assistant list, set **Sync direction** to **Two-way**, and tap **Save**. This direction lets new reminders reach Home Assistant and completions travel back to Apple Reminders. Repeat for each list you want to pair. If the new Home Assistant list is missing, tap the refresh icon in Reminders Sync.
+4. As a Home Assistant administrator, open **Better ToDo → Settings → External lists**. Find **Apple Groceries** under **Local To-do**, enable **Sync purchases** for that list, and save. You can clear **Show in panel** for the source list and still sync it.
+5. To test the setup, add an item in Apple Reminders and tap **Sync now** in the Companion app. The item should appear in **Apple Groceries** in Home Assistant and then in the Better ToDo Shopping List. Complete it in Better ToDo, wait for it to be checked off in **Apple Groceries**, and run **Sync now** again to confirm the completion appears in Apple Reminders.
+
+For a general task list, you can pair Apple Reminders directly with a regular Better ToDo `todo.*` entity in step 3. That setup uses the Companion app to sync that task list, so the shopping import in step 4 is only needed for the grocery workflow.
+
+To pick up Home Assistant changes while the Companion app is open, configure **Check Home Assistant every**. For background sync, configure **Ask iOS to sync every** and enable **Background App Refresh** for Home Assistant in iOS. iOS determines when background sync actually runs. If a change has yet to appear, use **Sync now** and check **Sync history**. [Sync timing and troubleshooting](https://companion.home-assistant.io/docs/integrations/ios-reminders-sync/#when-syncing-happens)
+
 ---
 
 ## Recurring tasks
