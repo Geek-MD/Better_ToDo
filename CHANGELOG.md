@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.0] - 2026-12-06
+
+### Added
+- Parse quick tags when creating tasks and shopping products: `#` for quantity, `!` for priority, `@` for assignment, `%` for deadlines, and `%%` for recurrence.
+- Combine human date and time tags, including daily recurrence at a fixed time, and show numeric priorities on task cards.
+- Link shopping and task lists to multiple external Home Assistant lists for two-way sync using persistent list and item IDs.
+- Configure two-way destinations per list. Changes to titles and completion sync in both directions, and task notes sync with providers that support descriptions.
+
+### Changed
+- Use five priority levels from 1 to 5. Existing priorities above 5 appear at level 5.
+- Expose only free-text task notes through the standard to-do API. Shopping products expose explicit quantities in their titles and omit descriptions.
+
 ## [1.4.0] - 2026-12-02
 
 ### Changed

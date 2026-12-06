@@ -10,6 +10,8 @@ CONF_SHOPPING_CATEGORY_OVERRIDES = "shopping_category_overrides"
 CONF_SHOPPING_CUSTOM_CATEGORIES = "shopping_custom_categories"
 CONF_SHOPPING_CATEGORY_LABELS = "shopping_category_labels"
 CONF_SHOPPING_SYNC_SOURCES = "shopping_sync_sources"
+CONF_SHOPPING_SYNC_TARGETS = "shopping_sync_targets"
+CONF_TASK_SYNC_TARGETS = "task_sync_targets"
 DEFAULT_COMPLETED_RETENTION_MONTHS = 1
 
 STORAGE_PATH = ".storage/better_todo.{key}.ics"
@@ -17,6 +19,7 @@ DEFAULT_SHOPPING_LIST_NAME = "Shopping List"
 DEFAULT_SHOPPING_LIST_KEY = "default_shopping_list"
 DATA_DEFAULT_LIST_ADDED = "default_list_added"
 SHOPPING_SYNC_STORAGE_PATH = ".storage/better_todo.shopping_sync.json"
+LIST_SYNC_STORAGE_PATH = ".storage/better_todo.sync.{key}.json"
 
 # Stable category identifiers used by the built-in Shopping List. The frontend
 # translates these labels and only renders categories that contain products.
@@ -49,6 +52,7 @@ SHOPPING_CATEGORIES = (
 # Custom service names
 SERVICE_SET_TASK_RECURRENCE = "set_task_recurrence"
 SERVICE_SET_TASK_DETAILS = "set_task_details"
+SERVICE_SET_TASK_PRIORITY = "set_task_priority"
 
 # Service field names
 ATTR_ITEM = "item"
@@ -57,6 +61,7 @@ ATTR_QUANTITY = "quantity"
 ATTR_UNIT = "unit"
 ATTR_CATEGORY = "category"
 ATTR_NOTES = "notes"
+ATTR_PRIORITY = "priority"
 
 # Legacy prefixes used in v0.3.x description encoding.
 DESC_QUANTITY_PREFIX = "Quantity: "

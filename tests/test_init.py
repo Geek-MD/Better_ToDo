@@ -52,7 +52,7 @@ async def test_async_setup_registers_static_path_and_panel(mock_hass):
     # Panel registered
     mock_register.assert_called_once()
     kwargs = mock_register.call_args.kwargs
-    assert kwargs["webcomponent_name"] == "better-todo-panel-v140"
+    assert kwargs["webcomponent_name"] == "better-todo-panel-v150"
     assert kwargs["frontend_url_path"] == "better-todo"
     assert kwargs["sidebar_title"] == "Better ToDo"
     assert kwargs["js_url"] == static_config.url_path
@@ -134,6 +134,7 @@ def test_list_settings_rename_and_update_cleanup(mock_hass, monkeypatch):
     _async_list_settings(mock_hass, connection, msg)
     connection.send_result.assert_called_once_with(1, {
         "name": "Home", "cleanup_enabled": True, "retention_months": 2, "shared_cleanup": False,
+        "sync_targets": [], "external_lists": [],
     })
     mock_hass.config_entries.async_update_entry.assert_not_called()
 
@@ -210,6 +211,45 @@ def test_shopping_sync_configuration_keeps_stable_source_ids(mock_hass, monkeypa
     })
     assert connection.send_error.call_args.args[1] == "invalid_source"
     assert mock_hass.config_entries.async_update_entry.call_count == 1
+
+
+def test_two_way_configuration_reserves_each_external_list_for_one_local_list(mock_hass, monkeypatch):
+    from custom_components.better_todo import _async_list_settings, er
+    from custom_components.better_todo.const import CONF_SHOPPING_SYNC_TARGETS, CONF_TASK_SYNC_TARGETS
+    from homeassistant.components.todo import TodoListEntityFeature
+
+    task = SimpleNamespace(
+        domain="todo", platform="better_todo", unique_id="home", config_entry_id="home", name=None,
+    )
+    external = SimpleNamespace(
+        id="stable-apple", entity_id="todo.renamed", domain="todo", platform="local_todo",
+        name="Reminders", disabled_by=None,
+    )
+    registry = SimpleNamespace(
+        entities={"todo.home": task, external.entity_id: external},
+        async_get={"todo.home": task, external.id: external}.get,
+    )
+    monkeypatch.setattr(er, "async_get", lambda _hass: registry, raising=False)
+    current = SimpleNamespace(domain="better_todo", entry_id="home", title="Home", options={})
+    shopping = SimpleNamespace(entry_id="shop", options={CONF_SHOPPING_SYNC_TARGETS: [external.id]})
+    mock_hass.config_entries.async_get_entry.return_value = current
+    mock_hass.config_entries.async_entries.return_value = [current, shopping]
+    mock_hass.states.get.return_value = SimpleNamespace(attributes={
+        "supported_features": TodoListEntityFeature.CREATE_TODO_ITEM | TodoListEntityFeature.UPDATE_TODO_ITEM,
+    })
+    connection = MagicMock()
+    msg = {"id": 1, "entity_id": "todo.home", "settings": {"sync_targets": [external.id]}}
+
+    _async_list_settings(mock_hass, connection, msg)
+    assert connection.send_error.call_args.args[1] == "invalid_target"
+    mock_hass.config_entries.async_update_entry.assert_not_called()
+
+    shopping.options.clear()
+    _async_list_settings(mock_hass, connection, msg)
+    mock_hass.config_entries.async_update_entry.assert_called_once_with(
+        current, options={CONF_TASK_SYNC_TARGETS: [external.id]},
+    )
+    assert connection.send_result.call_args.args[1]["external_lists"][0]["entity_id"] == "todo.renamed"
 
 
 @pytest.mark.asyncio

@@ -91,3 +91,31 @@ def test_panel_loads_core_todo_elements_on_a_cold_start() -> None:
     assert 'const panel = { component_name: "todo", url_path: "todo" };' in source
     assert 'await routes?.routes?.todo?.load?.();' in source
     assert 'customElements.get("hui-card")' in source
+
+
+def test_panel_displays_quick_tag_priorities() -> None:
+    """Priorities stored by quick tags are visible on task cards."""
+    source = PANEL_SOURCE.read_text(encoding="utf-8")
+
+    assert "attributes?.task_priorities" in source
+    assert '<span class="task-tag priority">!${priority}</span>' in source
+
+
+def test_creation_forms_explain_quick_tags() -> None:
+    """Task and shopping creation forms include contextual quick-tag help."""
+    source = PANEL_SOURCE.read_text(encoding="utf-8")
+
+    assert "${_quickTagText(this.hass).task}" in source
+    assert "${_quickTagText(this.hass).shopping}" in source
+    assert "Tags rápidos: !2 prioridad" in source
+    assert "añade #2 al nombre del producto" in source
+
+
+def test_priorities_can_be_edited_and_are_sorted_highest_first() -> None:
+    """The task editor persists priorities and each due section sorts 1 before 9."""
+    source = PANEL_SOURCE.read_text(encoding="utf-8")
+
+    assert 'id="task-priority"' in source
+    assert '"set_task_priority"' in source
+    assert "priorityOf(left.item) - priorityOf(right.item)" in source
+    assert "completed.sort((left, right) => priorityOf(left) - priorityOf(right))" in source

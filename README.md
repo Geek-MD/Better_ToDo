@@ -22,7 +22,7 @@ A custom Home Assistant integration that provides a **local, file-based to-do li
 
 It builds on the built-in Local To-do integration. When you complete a recurring task, Better ToDo keeps the finished occurrence in the list and schedules the next one. [Local To-do documentation](https://www.home-assistant.io/integrations/local_todo)
 
-Version **1.4.0** adds 13 color palettes inspired by Homebridge UI. Preview and select them under **Settings → Appearance** in the Better ToDo sidebar.
+Version **1.5.0** adds quick tags, five editable priority levels, and two-way sync for shopping and task lists. A single Better ToDo list can send its pending items to multiple configured destinations.
 
 ---
 
@@ -31,6 +31,7 @@ Version **1.4.0** adds 13 color palettes inspired by Homebridge UI. Preview and 
 - **Custom sidebar panel** – open *Better ToDo* at `/better-todo` to switch lists from the sidebar and manage tasks on the board. The selected list shows a progress meter, due dates, and recurrence indicators. The panel adapts to narrow screens and Home Assistant's dark mode. Lists supplied by other integrations use Home Assistant's native card inside the new layout.
 - **Panel appearance** – choose **Default**, **High contrast**, or one of 13 palettes inspired by [Homebridge UI](https://github.com/homebridge/homebridge-config-ui-x/blob/latest/ui/src/scss/themes/themes-light.scss#L349-L361) under **Settings → Appearance**. Preview the colors in the current Home Assistant light or dark mode and select **Save** to remember your choice in this browser. Saved Ocean, Forest, and Sunset themes open as Teal, Green, and Orange respectively. External list cards can retain their native Home Assistant styling.
 - **External lists** – select shopping sources and show or hide individual external shopping and task lists from **Settings → External lists**.
+- **Two-way sync** – link writable Home Assistant lists from **List settings**. Each destination keeps its own item IDs. Shopping quantities appear in external titles, and task notes are shared with destinations that support descriptions.
 - **Completed tasks** – completed tasks appear crossed out below active tasks in their own column or shopping category. Use **Hide completed** or **Show completed** to change their visibility across the panel. The preference lasts for the browser session, and hiding tasks does not change the progress calculation.
 - **Due-date sections** – each unassigned or assignee column on Better ToDo task lists shows overdue tasks, tasks due today, tasks due from tomorrow through the next seven calendar days, tasks scheduled further out, and tasks without a due date. Each task appears once and empty sections are hidden. Date-only tasks remain due through the end of their day. Timed tasks become overdue at their due time. The panel uses the time zone selected in Home Assistant.
 - **List progress** – on Better ToDo task lists, the percentage includes tasks without a due date and tasks due by the end of the next seven calendar days, across all assignee columns. Tasks due later enter the count when their due date comes within that window, including tasks completed early.
@@ -38,10 +39,11 @@ Version **1.4.0** adds 13 color palettes inspired by Homebridge UI. Preview and 
 - **List settings in the panel** – select a Better ToDo list and open **List settings** to rename it or set its completed-task retention. The list keeps its entity ID and existing tasks.
 - **Full to-do list entity** – integrates natively with the Home Assistant [To-do list dashboard card](https://www.home-assistant.io/dashboards/todo-list/) and all built-in `todo.*` services.
 - **Task assignment** – choose an active Home Assistant user in the task editor. Unassigned tasks stay in the selected list's left column. Assigned tasks appear once, under the user's name on the right. On narrow screens, the columns stack. Tasks stay in their original entity, and clearing the assignee returns a task to the unassigned column. The assignment persists when a recurring task advances. This view applies to regular Better ToDo lists.
+- **Quick tags** – add metadata while typing a new item: `#2` sets a shopping quantity; `!3` sets task priority; `@Ana` assigns a task; `%tomorrow`, `%20:30`, `%5days`, `%21/12/26`, or `%monday` set its deadline; and `%%tuesday`, `%%20:30`, or `%%2weeks` create a recurrence. Tags are removed from the saved title and date plus time tags can be combined.
 - **Recurring tasks (RRULE)** – attach any iCalendar RRULE string to a task (e.g. `FREQ=WEEKLY;BYDAY=MO`, `FREQ=DAILY`, `FREQ=MONTHLY;BYMONTHDAY=1`). When the task is marked done it rolls forward to the next occurrence automatically.
 - **`better_todo.set_task_recurrence` service** – set or clear the RRULE on a task by its UID from an automation, script, or *Developer Tools → Actions*.
 - **`task_recurrence` attribute** – the entity exposes a `{uid: rrule_string}` dictionary so custom Lovelace cards and automations can read per-task recurrence rules.
-- **`better_todo.set_task_details` service** – attach structured metadata tags (`quantity`, `unit`, `category`, `repeat`, plus free-text notes) to any task. Data is encoded in the standard `description` field and is immediately visible in the HA Tasks panel without a custom card.
+- **`better_todo.set_task_details` service** – attach a quantity, unit, category, or free-text notes. Structured details are available in entity attributes. The standard to-do description exposes the free-text notes on regular task lists.
 - **`task_details` attribute** – the entity exposes a `{uid: {quantity, unit, category, repeat}}` dictionary so automations and scripts can read per-task metadata.
 - **Default `Shopping List`** – a `todo.shopping_list` entity is created automatically on first setup, separate from any custom lists you create. Each product has a name and quantity, is automatically placed into a predefined translated category, and never uses a due date. Products can be edited or dragged between visible categories; manual corrections are remembered for future products with the same normalized name. Empty categories remain hidden. Its visible name is localized using your Home Assistant language (e.g. Spanish: *Lista de la compra*).
 - **Local iCalendar storage** – each Better ToDo list is persisted as a `.ics` file in Home Assistant's `.storage` directory. Shopping sync uses the installed Home Assistant integrations to access external lists.
@@ -122,6 +124,23 @@ Administrators can also apply these settings from **Better ToDo → select a lis
 | `task_recurrence` | `dict` | Maps each task UID to its RRULE string. Only present when at least one task has a recurrence rule set. |
 | `task_details` | `dict` | Maps each task UID to a `{quantity, category}` dict. Only present when at least one task has structured details set via `set_task_details`. |
 | `task_assignees` | `dict` | Maps assigned task UIDs to Home Assistant user IDs on regular Better ToDo lists. |
+| `task_priorities` | `dict` | Maps prioritized task UIDs to their numeric priority. |
+
+---
+
+## Quick tags
+
+Quick tags work when creating items from the Better ToDo panel or through Home Assistant's standard `todo.add_item` action. Valid tags are removed from the title after their value has been stored.
+
+| Tag | Applies to | Example | Result |
+|-----|------------|---------|--------|
+| `#number` | Shopping List | `Beverage #2` | Quantity 2 |
+| `!number` | Tasks | `Send report !2` | Priority 2 (1 highest, 5 lowest) |
+| `@name` | Tasks | `Send report @Ana` | Assign to the matching active HA user; use `_` for spaces |
+| `%value` | Tasks | `Call %tomorrow`, `Call %20:30` | One-time deadline |
+| `%%value` | Tasks | `Bins %%tuesday`, `Medicine %%20:30` | Recurring deadline |
+
+Spanish and English weekday and interval names are accepted. Supported one-time values include `mañana`/`tomorrow`, `noche`/`tonight`, `5días`/`5days`, `DD/MM/YY`, weekdays, and 24-hour times. Supported recurring values include weekdays, 24-hour times, and intervals such as `2semanas`/`2weeks`. Combine date and time tags in either order, for example `Pagar cuenta %mañana %20:30` or `Sacar basura %%martes %21:00`.
 
 ---
 
@@ -133,7 +152,7 @@ The built-in **Shopping List** (`todo.shopping_list`) is automatically created o
 - All CRUD operations (create, update, delete, reorder) and the `set_task_details` service work the same as on any other list.
 - Shopping items have no recurrence.
 
-### Sync with external shopping lists
+### Import purchases and report completions
 
 1. Install and configure the provider in Home Assistant. Examples include Alexa Devices, Bring!, Mealie, Local To-do, and writable CalDAV task lists such as Nextcloud. Availability depends on your Home Assistant version and the provider exposing a writable `todo.*` entity. For Alexa, use Alexa Devices with to-do list support.
 2. As a Home Assistant administrator, open **Better ToDo → Settings → External lists**.
@@ -143,6 +162,19 @@ The built-in **Shopping List** (`todo.shopping_list`) is automatically created o
 Checking off an imported item in Better ToDo marks the corresponding item complete in its source list. Source links survive restarts, and failed completions are retried while that source is enabled. When Better ToDo observes a linked source item complete and later sees it pending again, it imports a new purchase. Sync reacts to Home Assistant state changes and checks once per minute as a fallback. Changes made in a provider become visible after its Home Assistant integration receives them.
 
 New items created in Better ToDo, edits, deletions, and completions made in the external list stay on their respective sides. Products with the same name from different lists are independent. Disabling a source pauses synchronization and retains the existing links.
+
+Clients that read the Better ToDo Shopping List directly through Home Assistant see explicit quantities in the title, for example `Milk (2)`, and receive an empty description. A product received without a quantity keeps its original public title so title-based clients can link it. Better ToDo displays the default quantity of one in its own panel.
+
+### Two-way sync
+
+Select a shopping or task list in Better ToDo, open **List settings**, and select its destinations under **Two-way sync**. Destinations must support creating and updating Home Assistant to-do items, such as the Alexa Devices Shopping List. Each external list can be linked to one Better ToDo list.
+
+- Open items added in Better ToDo are sent to every selected destination. Pending items brought in from an external list stay linked to that source. Items with the same title remain separate.
+- Titles and completion or reopening sync in both directions. Task notes sync where the destination supports descriptions. Shopping quantities travel in the title, such as `Milk (2)`. A given field changed on both sides between reads uses the Better ToDo value.
+- Deletions, task deadlines, recurrence, assignment, priority, and shopping notes stay on their own side.
+- Home Assistant's add action does not return an item ID. An outgoing item can briefly show a unique `BTD sync …` title while Better ToDo finds and saves its ID. If creation times out, Better ToDo waits for that item to appear instead of blindly issuing another creation.
+
+With Apple Reminders, select the writable Home Assistant list that the Companion app pairs with Apple Reminders. Use that list as the destination in Better ToDo. A direct Companion pairing with the Better ToDo entity already has its own two-way sync.
 
 #### Use Apple Reminders with Better ToDo
 
@@ -224,7 +256,7 @@ Sets or clears the iCalendar RRULE recurrence rule on a specific task.
 
 ### `better_todo.set_task_details`
 
-Attaches structured metadata tags (quantity, unit, category, repeat, and/or free-text notes) to a specific task. The data is encoded in the task's `description` field in a human-readable format.
+Attaches quantity, unit, category, or free-text notes to a specific task. Structured data is stored internally and exposed in `task_details`.
 
 | Field | Required | Description |
 |-------|----------|-------------|
@@ -248,7 +280,7 @@ data:
   notes: "Pick up at the corner shop"
 ```
 
-The resulting `description` stored in the task will be:
+The internal iCalendar description will contain:
 
 ```
 [quantity:2] [unit:kg] [category:Meat]

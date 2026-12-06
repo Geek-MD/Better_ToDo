@@ -71,8 +71,11 @@ async def test_sources_are_independent_and_reopened_uid_is_a_new_purchase(shoppi
     first, second = local._attr_todo_items
     assert first.summary == second.summary == "Leche"
     assert first.uid != second.uid
-    assert "[category:dairy_eggs]" in first.description
-    assert "[quantity:1] [unit:L]" in first.description
+    assert first.description is None
+    details = local.extra_state_attributes["task_details"][first.uid]
+    assert (details["category"], details["quantity_value"], details["unit"]) == (
+        "dairy_eggs", "1", "L",
+    )
 
     local, sync = await restart()
     await sync._async_run(NOW)

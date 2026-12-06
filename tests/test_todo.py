@@ -31,6 +31,7 @@ from custom_components.better_todo.todo import (
     _encode_description,
     _decode_description,
     _ha_item_to_ical,
+    _parse_quick_tags,
     _shopping_category_for_product,
     async_setup_entry,
 )
@@ -160,6 +161,51 @@ def test_ha_item_to_ical_with_due_date() -> None:
     assert todo.due == due
 
 
+def test_quick_tags_combine_dates_times_and_recurrence() -> None:
+    """Quick deadline tags compose regardless of their position in the title."""
+    now = datetime.datetime(2026, 12, 6, 12, tzinfo=datetime.UTC)
+
+    task = _parse_quick_tags(
+        "Pagar cuenta %20:30 %mañana !2", shopping=False, now=now
+    )
+    assert task.summary == "Pagar cuenta"
+    assert task.priority == 2
+    assert task.due == datetime.datetime(2026, 12, 7, 20, 30, tzinfo=datetime.UTC)
+    assert _parse_quick_tags("Pago !5", shopping=False, now=now).priority == 5
+    invalid = _parse_quick_tags("Pago !6", shopping=False, now=now)
+    assert invalid.priority is None
+    assert invalid.summary == "Pago !6"
+
+    weekly = _parse_quick_tags(
+        "Sacar basura %%martes %21:00", shopping=False, now=now
+    )
+    assert weekly.summary == "Sacar basura"
+    assert weekly.rrule == "FREQ=WEEKLY;BYDAY=TU"
+    assert weekly.due == datetime.datetime(2026, 12, 8, 21, tzinfo=datetime.UTC)
+
+    daily = _parse_quick_tags("Medicina %%20:30", shopping=False, now=now)
+    assert daily.rrule == "FREQ=DAILY;INTERVAL=1"
+    assert daily.due == datetime.datetime(2026, 12, 6, 20, 30, tzinfo=datetime.UTC)
+
+
+def test_quick_tags_support_quantity_dates_and_intervals() -> None:
+    """Shopping quantities and the documented human date forms are recognized."""
+    now = datetime.datetime(2026, 12, 6, 22, tzinfo=datetime.UTC)
+    product = _parse_quick_tags("Bebida #2", shopping=True, now=now)
+    assert product.summary == "Bebida"
+    assert product.quantity == "2"
+
+    exact = _parse_quick_tags("Regalo %21/12/26", shopping=False, now=now)
+    assert exact.due == datetime.date(2026, 12, 21)
+
+    fortnightly = _parse_quick_tags("Reporte %%2semanas", shopping=False, now=now)
+    assert fortnightly.rrule == "FREQ=WEEKLY;INTERVAL=2"
+    assert fortnightly.due == datetime.date(2026, 12, 20)
+
+    next_time = _parse_quick_tags("Preparar café %20:30", shopping=False, now=now)
+    assert next_time.due == datetime.datetime(2026, 12, 7, 20, 30, tzinfo=datetime.UTC)
+
+
 # ---------------------------------------------------------------------------
 # CRUD tests
 # ---------------------------------------------------------------------------
@@ -186,6 +232,62 @@ async def test_create_todo_item(tmp_path: Path, mock_hass) -> None:
     await entity.async_update()
     summaries = [t.summary for t in (entity._attr_todo_items or [])]
     assert "Walk the dog" in summaries
+
+
+@pytest.mark.asyncio
+async def test_create_task_expands_quick_tags(tmp_path, mock_hass, monkeypatch):
+    """Creation stores clean text plus assignment, priority, due date and RRULE."""
+    from custom_components.better_todo import todo as todo_module
+
+    now = datetime.datetime(2026, 12, 6, 12, tzinfo=datetime.UTC)
+    monkeypatch.setattr(todo_module.dt_util, "now", lambda: now)
+    mock_hass.auth.async_get_users = AsyncMock(return_value=[
+        SimpleNamespace(
+            id="ana-id", name="Ana", is_active=True, system_generated=False
+        )
+    ])
+    entity = _make_entity(tmp_path, mock_hass)
+    await entity.async_create_todo_item(TodoItem(
+        summary="Informe !3 @Ana %%martes %21:00",
+        status=TodoItemStatus.NEEDS_ACTION,
+        description="[category:Work]\n\nSend to the team",
+    ))
+
+    stored = entity._calendar.todos[0]
+    assert stored.summary == "Informe"
+    assert stored.priority == 3
+    assert stored.due == datetime.datetime(2026, 12, 8, 21, tzinfo=datetime.UTC)
+    attrs = entity.extra_state_attributes
+    assert attrs["task_assignees"] == {stored.uid: "ana-id"}
+    assert attrs["task_priorities"] == {stored.uid: 3}
+    assert attrs["task_recurrence"][stored.uid] == "FREQ=WEEKLY;BYDAY=TU"
+    assert attrs["task_details"][stored.uid]["category"] == "Work"
+    assert entity._attr_todo_items[0].description == "Send to the team"
+
+    stored.priority = 9
+    assert entity.extra_state_attributes["task_priorities"] == {stored.uid: 5}
+
+    await entity._async_set_task_priority(stored.uid, 1)
+    assert entity._calendar.todos[0].priority == 1
+    assert entity.extra_state_attributes["task_priorities"] == {stored.uid: 1}
+    await entity._async_set_task_priority(stored.uid)
+    assert entity._calendar.todos[0].priority is None
+    assert entity.extra_state_attributes["task_priorities"] == {}
+
+
+@pytest.mark.asyncio
+async def test_create_shopping_item_expands_quantity_tag(tmp_path, mock_hass):
+    """A shopping quantity tag overrides the form's default quantity."""
+    entity = _make_shopping_entity(tmp_path, mock_hass)
+    await entity.async_create_todo_item(TodoItem(
+        summary="Bebida #2",
+        description="[quantity:1]",
+        status=TodoItemStatus.NEEDS_ACTION,
+    ))
+
+    stored = entity._calendar.todos[0]
+    assert stored.summary == "Bebida"
+    assert entity.extra_state_attributes["task_details"][stored.uid]["quantity_value"] == "2"
 
 
 @pytest.mark.asyncio
@@ -277,7 +379,9 @@ async def test_disabled_cleanup_preserves_tasks_until_reenabled(tmp_path, mock_h
     """Both startup and daily cleanup respect changes to the enabled option."""
     from custom_components.better_todo import todo as todo_module
 
-    entry = SimpleNamespace(options={CONF_COMPLETED_CLEANUP_ENABLED: False})
+    entry = SimpleNamespace(
+        options={CONF_COMPLETED_CLEANUP_ENABLED: False}, add_update_listener=MagicMock(),
+    )
     entity = _make_entity(tmp_path, mock_hass)
     entity._config_entry = entry
     now = datetime.datetime(2026, 11, 25, 12, tzinfo=datetime.UTC)
@@ -362,7 +466,8 @@ async def test_recurring_task_auto_advances(tmp_path: Path, mock_hass, monkeypat
         assert task.summary == active.summary
         assert task.status is TodoItemStatus.COMPLETED
         assert task.completed == now
-        assert task.description == item.description
+        assert task.description == "Prepare notes"
+        assert entity.extra_state_attributes["task_details"][task.uid]["category"] == "Work"
 
     await entity._async_cleanup_completed(now.replace(month=12, day=26))
     assert [task.uid for task in entity._attr_todo_items] == [uid]
@@ -521,20 +626,31 @@ async def test_shopping_item_stores_quantity_category_and_no_due_date(
     await entity.async_create_todo_item(TodoItem(
         summary="Leche entera",
         due=datetime.date(2026, 12, 1),
-        description="[quantity:2 L]",
+        description="[quantity:2 L]\n\nComprar fría",
         status=TodoItemStatus.NEEDS_ACTION,
     ))
 
     item = entity._attr_todo_items[0]
     assert item.due is None
+    assert item.summary == "Leche entera (2)"
+    assert item.description is None
     assert entity.extra_state_attributes["task_details"][item.uid] == {
+        "summary": "Leche entera",
         "quantity": "2 L",
         "quantity_value": "2",
         "unit": "L",
         "category": "dairy_eggs",
     }
     assert entity.extra_state_attributes["shopping_categories"][-1] == "other"
-    assert "[quantity:2] [unit:L]" in item.description
+    await entity.async_update_todo_item(replace(item, summary="Leche entera (3)"))
+    assert entity._attr_todo_items[0].summary == "Leche entera (3)"
+    assert _decode_description(entity._calendar.todos[0].description) == (
+        "3 L", "dairy_eggs", "Comprar fría",
+    )
+
+    await entity.async_create_todo_item(TodoItem(summary="Bebida (2)"))
+    assert entity._attr_todo_items[-1].summary == "Bebida (2)"
+    assert entity._calendar.todos[-1].summary == "Bebida"
 
 
 @pytest.mark.asyncio
@@ -784,10 +900,8 @@ async def test_set_task_details_quantity_and_category(tmp_path: Path, mock_hass)
     await entity.async_update()
 
     task = next(t for t in entity._attr_todo_items if t.uid == uid)
-    assert task.description is not None
-    assert "[quantity:2]" in task.description
-    assert "[unit:kg]" in task.description
-    assert "[category:Meat]" in task.description
+    assert task.description is None
+    assert _decode_description(entity._calendar.todos[0].description) == ("2 kg", "Meat", None)
 
 
 @pytest.mark.asyncio
@@ -825,9 +939,7 @@ async def test_set_task_details_explicit_unit(tmp_path: Path, mock_hass) -> None
     await entity.async_update()
 
     task = next(t for t in entity._attr_todo_items if t.uid == uid)
-    assert task.description is not None
-    assert "[quantity:2]" in task.description
-    assert "[unit:kg]" in task.description
+    assert task.description is None
     attrs = entity.extra_state_attributes
     details = attrs.get("task_details", {})
     assert details[uid]["quantity"] == "2 kg"
@@ -874,9 +986,10 @@ async def test_set_task_details_with_notes(tmp_path: Path, mock_hass) -> None:
     await entity.async_update()
 
     task = next(t for t in entity._attr_todo_items if t.uid == uid)
-    assert task.description is not None
-    assert "[category:Work]" in task.description
-    assert "Book the usual place" in task.description
+    assert task.description == "Book the usual place"
+    await entity.async_update_todo_item(replace(task, description="Book somewhere new"))
+    assert entity._attr_todo_items[0].description == "Book somewhere new"
+    assert entity.extra_state_attributes["task_details"][uid]["category"] == "Work"
 
 
 @pytest.mark.asyncio
@@ -893,8 +1006,8 @@ async def test_set_task_recurrence_updates_repeat_tag(tmp_path: Path, mock_hass)
     )
     await entity.async_update()
     task = next(t for t in entity._attr_todo_items if t.uid == uid)
-    assert task.description is not None
-    assert "[repeat:FREQ=WEEKLY;BYDAY=MO]" in task.description
+    assert task.description is None
+    assert "[repeat:FREQ=WEEKLY;BYDAY=MO]" in entity._calendar.todos[0].description
 
 
 @pytest.mark.asyncio
