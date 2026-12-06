@@ -179,7 +179,7 @@ class ShoppingSync:
 
     async def _async_reconcile(self, source: str, entity_id: str) -> None:
         response = await self._hass.services.async_call(
-            "todo", "get_items", {"entity_id": entity_id},
+            "todo", "get_items", {"entity_id": entity_id, "status": ["needs_action", "completed"]},
             blocking=True, return_response=True,
         )
         if response is None or entity_id not in response:

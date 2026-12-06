@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from collections import Counter
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -11,6 +12,7 @@ from uuid import uuid4
 from homeassistant.components.todo import TodoItem, TodoItemStatus, TodoListEntityFeature
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, LIST_SYNC_STORAGE_PATH, SHOPPING_SYNC_STORAGE_PATH
 from .shopping_sync import ShoppingSync
@@ -25,6 +27,8 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 _REQUIRED = TodoListEntityFeature.CREATE_TODO_ITEM | TodoListEntityFeature.UPDATE_TODO_ITEM
 _MARKER_PREFIX = "BTD sync "
+_MARKER_PATTERN = re.compile(r"BTD sync [0-9a-f]{32}", re.IGNORECASE)
+_RETRY_SECONDS = 300
 
 
 def supports_list_sync(state: State | None) -> bool:
@@ -87,7 +91,9 @@ class ListSync(ShoppingSync):
 
     async def _remote(self, entity_id: str) -> dict[str, dict[str, Any]] | None:
         response = await self._hass.services.async_call(
-            "todo", "get_items", {"entity_id": entity_id}, blocking=True, return_response=True,
+            "todo", "get_items",
+            {"entity_id": entity_id, "status": ["needs_action", "completed"]},
+            blocking=True, return_response=True,
         )
         if response is None or entity_id not in response:
             return None
@@ -121,6 +127,42 @@ class ListSync(ShoppingSync):
             blocking=True,
         )
 
+    async def _send_export(
+        self, source: str, entity_id: str, uid: str, link: dict[str, Any],
+        local: TodoItem, notes: bool,
+    ) -> None:
+        marker = link["marker"]
+        link = {**link, "retry_after": dt_util.now().timestamp() + _RETRY_SECONDS}
+        await self._save_link(source, uid, link)
+        if not self._active(source, entity_id):
+            return
+        try:
+            await self._hass.services.async_call(
+                "todo", "add_item", {"entity_id": entity_id, "item": marker}, blocking=True,
+            )
+        except ServiceValidationError:
+            # Keep the marker even if HA reports a validation error. A provider may
+            # have created the item before a subsequent refresh raised the error.
+            _LOGGER.debug("Creation of %s in %s was rejected", marker, entity_id)
+            return
+        refreshed = await self._remote(entity_id)
+        if refreshed:
+            await self._finish_export(source, entity_id, uid, local, link, refreshed, notes)
+
+    async def _remove_extra_markers(
+        self, source: str, entity_id: str, canonical_uid: str,
+        marker: str, remote: dict[str, dict[str, Any]],
+    ) -> None:
+        for remote_uid, item in remote.items():
+            if remote_uid == canonical_uid or (item.get("summary") or "").strip().casefold() != marker.casefold():
+                continue
+            if not self._active(source, entity_id):
+                return
+            # Only remove temporary records with the exact key of this export.
+            await self._hass.services.async_call(
+                "todo", "remove_item", {"entity_id": entity_id, "item": remote_uid}, blocking=True,
+            )
+
     async def _finish_export(
         self, source: str, entity_id: str, uid: str, local: TodoItem | None,
         link: dict[str, Any], remote: dict[str, dict[str, Any]], notes: bool,
@@ -128,11 +170,11 @@ class ListSync(ShoppingSync):
         marker = link["marker"]
         matches = [
             remote_uid for remote_uid, item in remote.items()
-            if (item.get("summary") or "").casefold() == marker.casefold()
+            if (item.get("summary") or "").strip().casefold() == marker.casefold()
         ]
         remote_uid = link.get("remote_uid")
         if not remote_uid:
-            if len(matches) != 1 or not self._active(source, entity_id):
+            if not matches or not self._active(source, entity_id):
                 return
             remote_uid = matches[0]
             link = {**link, "remote_uid": remote_uid}
@@ -143,7 +185,7 @@ class ListSync(ShoppingSync):
         values = link.get("sent") or (
             self._local_snapshot(local, notes) if local is not None else link["initial"]
         )
-        if (remote[remote_uid].get("summary") or "").casefold() == marker.casefold():
+        if (remote[remote_uid].get("summary") or "").strip().casefold() == marker.casefold():
             if "sent" not in link:
                 await self._save_link(source, uid, {**link, "sent": values})
             if not self._active(source, entity_id):
@@ -152,9 +194,10 @@ class ListSync(ShoppingSync):
         refreshed = await self._remote(entity_id)
         if refreshed and remote_uid in refreshed:
             current = self._snapshot(refreshed[remote_uid], notes)
-            if current["summary"].casefold() != marker.casefold():
+            if current["summary"].strip().casefold() != marker.casefold():
                 await self._save_link(source, uid, {
                     "remote_uid": remote_uid, "local": values, "remote": current,
+                    "export_marker": marker,
                 })
 
     async def _sync_link(
@@ -193,7 +236,12 @@ class ListSync(ShoppingSync):
             refreshed = await self._remote(entity_id)
             if refreshed is None or link["remote_uid"] not in refreshed:
                 return
-            remote_values = self._snapshot(refreshed[link["remote_uid"]], notes)
+            observed = self._snapshot(refreshed[link["remote_uid"]], notes)
+            if any(observed[key] == remote_values[key] and observed[key] != value
+                   and (key != "summary" or observed[key].casefold() != value.casefold())
+                   for key, value in outgoing.items()):
+                return
+            remote_values = observed
         if (local_values != link["local"] or remote_values != link["remote"] or link.get("publish")):
             await self._save_link(source, uid, {
                 **link, "local": local_values, "remote": remote_values, "publish": [],
@@ -206,6 +254,7 @@ class ListSync(ShoppingSync):
         assert self._links is not None
         features = state.attributes.get("supported_features", 0)
         notes = not self._is_shopping and bool(features & TodoListEntityFeature.SET_DESCRIPTION_ON_ITEM)
+        can_remove = bool(features & TodoListEntityFeature.DELETE_TODO_ITEM)
         remote = await self._remote(entity_id)
         if remote is None:
             return
@@ -219,7 +268,7 @@ class ListSync(ShoppingSync):
                 return
             if remote_uid in claimed or not (title := (item.get("summary") or "").strip()):
                 continue
-            if title.casefold().startswith(_MARKER_PREFIX.casefold()):
+            if _MARKER_PATTERN.fullmatch(title):
                 continue
             prior = legacy.get(remote_uid)
             if item.get("status") != TodoItemStatus.NEEDS_ACTION and not prior:
@@ -251,9 +300,28 @@ class ListSync(ShoppingSync):
                         "remote": self._snapshot(external_item, notes),
                     })
                 elif "marker" in link:
-                    await self._finish_export(source, entity_id, uid, local.get(uid), link, remote, notes)
+                    local_item = local.get(uid)
+                    marker_present = any(
+                        (candidate.get("summary") or "").strip().casefold() == link["marker"].casefold()
+                        for candidate in remote.values()
+                    )
+                    if (
+                        not link.get("remote_uid") and not marker_present
+                        and local_item and local_item.status != TodoItemStatus.COMPLETED and can_remove
+                    ):
+                        now = dt_util.now().timestamp()
+                        if "retry_after" not in link:
+                            await self._save_link(source, uid, {**link, "retry_after": now + _RETRY_SECONDS})
+                        elif now >= link["retry_after"]:
+                            await self._send_export(source, entity_id, uid, link, local_item, notes)
+                    else:
+                        await self._finish_export(source, entity_id, uid, local_item, link, remote, notes)
                 elif external_item and uid in local:
                     await self._sync_link(source, entity_id, uid, local[uid], external_item, link, notes)
+                if can_remove and link.get("export_marker"):
+                    await self._remove_extra_markers(
+                        source, entity_id, link["remote_uid"], link["export_marker"], remote,
+                    )
             except (HomeAssistantError, OSError, ValueError, TimeoutError) as err:
                 _LOGGER.warning("List sync for %s item %s will retry: %s", entity_id, uid, err)
 
@@ -272,21 +340,7 @@ class ListSync(ShoppingSync):
                 continue
             marker = f"{_MARKER_PREFIX}{uuid4().hex}"
             link = {"marker": marker, "initial": self._local_snapshot(item, notes)}
-            await self._save_link(source, uid, link)
-            if not self._active(source, entity_id):
-                await self._save_link(source, uid, {"rejected": True})
-                return
             try:
-                await self._hass.services.async_call(
-                    "todo", "add_item", {"entity_id": entity_id, "item": marker}, blocking=True,
-                )
-            except ServiceValidationError:
-                # Schema/feature validation rejected creation before the write.
-                await self._save_link(source, uid, {"rejected": True})
-                continue
+                await self._send_export(source, entity_id, uid, link, item, notes)
             except (HomeAssistantError, OSError, TimeoutError) as err:
                 _LOGGER.warning("Creation in %s is unconfirmed (marker %s): %s", entity_id, marker, err)
-                continue
-            refreshed = await self._remote(entity_id)
-            if refreshed:
-                await self._finish_export(source, entity_id, uid, item, link, refreshed, notes)

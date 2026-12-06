@@ -29,7 +29,7 @@
   function _definePanel() {
     // Keep this release's tags separate from older bundles already registered
     // by Home Assistant in the same browser tab.
-    if (customElements.get("better-todo-panel-v150")) return;
+    if (customElements.get("better-todo-panel-v151")) return;
 
     const LitElement = _getLitElementBase();
     if (!LitElement) return;
@@ -222,6 +222,13 @@
       ["alexa_devices", "Alexa Devices"], ["bring", "Bring!"], ["caldav", "CalDAV"],
       ["local_todo", "Local To-do"], ["mealie", "Mealie"],
     ]);
+    const _externalTaskSyncLabels = {
+      en: ["Sync tasks", "Set up from the Better ToDo task list’s settings."],
+      es: ["Sincronizar tareas", "Configúralo en los ajustes de la lista de tareas de Better ToDo."],
+      de: ["Aufgaben synchronisieren", "In den Einstellungen der Better ToDo-Aufgabenliste einrichten."],
+      fr: ["Synchroniser les tâches", "À configurer dans les paramètres de la liste de tâches Better ToDo."],
+      pt: ["Sincronizar tarefas", "Configure nos ajustes da lista de tarefas do Better ToDo."],
+    };
     const _hiddenListsKey = "better-todo-hidden-external-lists";
 
     const _dueSections = ["overdue", "today", "soon", "scheduled", "pending"];
@@ -1564,7 +1571,7 @@
       }
     }
 
-    customElements.define("better-todo-task-dialog-v150", BetterTodoTaskDialog);
+    customElements.define("better-todo-task-dialog-v151", BetterTodoTaskDialog);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoTaskList
@@ -1755,7 +1762,7 @@
       }
 
       _dialog() {
-        return this.shadowRoot?.querySelector("better-todo-task-dialog-v150");
+        return this.shadowRoot?.querySelector("better-todo-task-dialog-v151");
       }
 
       _openCreate() {
@@ -1997,14 +2004,14 @@
               : html`<p role="status">${this._itemsError ? _boardText(this.hass)[9] : loading}</p>`)
             : (this._card || html`<p role="status">${loading}</p>`)}
           ${this._actionError ? html`<p role="alert">${this._actionError}</p>` : ""}
-          <better-todo-task-dialog-v150
+          <better-todo-task-dialog-v151
             .hass=${this.hass}
             .entityId=${this.entityId}
             .supportsAssignment=${own}
             .users=${this._users}
             .usersError=${this._usersError}
             @item-saved=${() => this._fetchItems()}
-          ></better-todo-task-dialog-v150>
+          ></better-todo-task-dialog-v151>
         `;
       }
 
@@ -2070,7 +2077,7 @@
       }
     }
 
-    customElements.define("better-todo-task-list-v150", BetterTodoTaskList);
+    customElements.define("better-todo-task-list-v151", BetterTodoTaskList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoShoppingList
@@ -2546,7 +2553,7 @@
       }
     }
 
-    customElements.define("better-todo-shopping-list-v150", BetterTodoShoppingList);
+    customElements.define("better-todo-shopping-list-v151", BetterTodoShoppingList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoPanel
@@ -2773,6 +2780,8 @@
 
       _renderPanelSettings(appearance, labels) {
         const [settings, external, sync, visible, syncHelp, visibilityHelp, empty, syncAll] = labels;
+        const language = this.hass?.locale?.language?.split("-")[0];
+        const [taskSync, taskSyncHelp] = _externalTaskSyncLabels[language] || _externalTaskSyncLabels.en;
         const cancel = this.hass?.localize("ui.common.cancel") || "Cancel";
         const save = this.hass?.localize("ui.common.save") || "Save";
         const current = this._externalLists;
@@ -2815,9 +2824,11 @@
                       ${group.lists.map((list) => html`
                         <div class="external-list-option" role="group" aria-label=${list.name}>
                           <strong>${list.name}</strong> <small>${list.entity_id}</small>
-                          <label><input type="checkbox" .checked=${current.enabled.has(list.entity_id)}
+                          ${list.sync_kind === "tasks" && !list.enabled
+                            ? html`<span>${taskSync} <small>${taskSyncHelp}</small></span>`
+                            : html`<label><input type="checkbox" .checked=${current.enabled.has(list.entity_id)}
                             ?disabled=${current.saving || !list.can_sync}
-                            @change=${(event) => this._changeExternalList("enabled", list.entity_id, event.target.checked)}>${sync}</label>
+                            @change=${(event) => this._changeExternalList("enabled", list.entity_id, event.target.checked)}>${list.sync_kind === "tasks" ? taskSync : sync}</label>`}
                           <label><input type="checkbox" .checked=${!current.hidden.has(list.entity_id)}
                             @change=${(event) => this._changeExternalList("hidden", list.entity_id, !event.target.checked)}>${visible}</label>
                         </div>
@@ -3203,15 +3214,15 @@
             </aside>
             <main class="workspace">
               ${this._selectedEntityId ? isShopping ? html`
-                <better-todo-shopping-list-v150 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-shopping-list-v151 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-shopping-list-v150>
+                </better-todo-shopping-list-v151>
               ` : html`
-                <better-todo-task-list-v150 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-task-list-v151 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-task-list-v150>
+                </better-todo-task-list-v151>
               ` : html`<p>${this.hass?.localize("ui.panel.todo.no_lists") || "No lists found."}</p>`}
             </main>
             ${this._renderListSettings()}
@@ -3428,7 +3439,7 @@
       }
     }
 
-    customElements.define("better-todo-panel-v150", BetterTodoPanel);
+    customElements.define("better-todo-panel-v151", BetterTodoPanel);
   }
 
   // ── Registration entry point ────────────────────────────────────────────────

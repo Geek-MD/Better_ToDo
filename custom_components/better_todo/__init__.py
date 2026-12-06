@@ -42,6 +42,13 @@ CONFIG_SCHEMA = vol.Schema({}, extra=vol.ALLOW_EXTRA)  # required by hassfest wh
 type BetterTodoConfigEntry = ConfigEntry[BetterTodoListStore]
 
 
+def _external_list_kind(entity: er.RegistryEntry) -> str | None:
+    """Use Alexa's explicit list type instead of guessing from a localized name."""
+    if entity.platform == "alexa_devices":
+        return {"todo": "tasks", "shop": "shopping"}.get(getattr(entity, "translation_key", ""))
+    return None
+
+
 @websocket_api.websocket_command(
     {"type": "better_todo/assignees", "entity_id": cv.entity_id}
 )
@@ -117,9 +124,13 @@ def _async_list_settings(
     name = entity.name or friendly_name or original_name
     options = dict(entry.options)
     target_option = CONF_SHOPPING_SYNC_TARGETS if shopping else CONF_TASK_SYNC_TARGETS
+    entries = hass.config_entries.async_entries(DOMAIN)
+    task_targets = {
+        source_id for other in entries for source_id in other.options.get(CONF_TASK_SYNC_TARGETS, [])
+    }
     reserved_ids = {
         source_id
-        for other in hass.config_entries.async_entries(DOMAIN)
+        for other in entries
         for key in (CONF_SHOPPING_SYNC_SOURCES, CONF_SHOPPING_SYNC_TARGETS, CONF_TASK_SYNC_TARGETS)
         if not (other.entry_id == entry.entry_id and (
             key == target_option or (shopping and key == CONF_SHOPPING_SYNC_SOURCES)
@@ -135,8 +146,10 @@ def _async_list_settings(
                 if (
                     not target or target.id != target_id or target.domain != "todo" or target.platform == DOMAIN
                     or target.id in reserved_ids
-                    or (target.id not in previous_targets
-                        and not supports_list_sync(hass.states.get(target.entity_id)))
+                    or (target.id not in previous_targets and (
+                        _external_list_kind(target) == ("tasks" if shopping else "shopping")
+                        or not supports_list_sync(hass.states.get(target.entity_id))
+                    ))
                 ):
                     connection.send_error(
                         msg["id"], "invalid_target", "Choose an available external list supporting creation and updates",
@@ -157,7 +170,10 @@ def _async_list_settings(
             for source_id in dict.fromkeys(settings[CONF_SHOPPING_SYNC_SOURCES]):
                 source = registry.async_get(source_id)
                 if not source or source.domain != "todo" or source.platform == DOMAIN or source.id in reserved_ids or (
-                    source.id not in previous and not supports_shopping_sync(hass.states.get(source_id))
+                    source.id not in previous and (
+                        _external_list_kind(source) == "tasks"
+                        or not supports_shopping_sync(hass.states.get(source_id))
+                    )
                 ):
                     connection.send_error(msg["id"], "invalid_source", "Choose a writable external to-do list")
                     return
@@ -194,13 +210,17 @@ def _async_list_settings(
             "entity_id": item.entity_id,
             "name": item.name or item.original_name or item.entity_id,
             "integration": item.platform,
+            "sync_kind": "tasks" if item.id in task_targets else _external_list_kind(item),
             "enabled": item.id in enabled,
             "can_sync": item.id not in targets and (item.id in enabled or (
-                item.id not in reserved_ids and supports_shopping_sync(hass.states.get(item.entity_id))
+                item.id not in reserved_ids and _external_list_kind(item) != "tasks"
+                and supports_shopping_sync(hass.states.get(item.entity_id))
             )),
             "bidirectional": item.id in targets,
             "can_link": item.id in targets or (
-                item.id not in reserved_ids and supports_list_sync(hass.states.get(item.entity_id))
+                item.id not in reserved_ids
+                and _external_list_kind(item) != ("tasks" if shopping else "shopping")
+                and supports_list_sync(hass.states.get(item.entity_id))
             ),
         }
         for item in registry.entities.values()
@@ -228,7 +248,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     await panel_custom.async_register_panel(
         hass,
         frontend_url_path="better-todo",
-        webcomponent_name="better-todo-panel-v150",
+        webcomponent_name="better-todo-panel-v151",
         sidebar_title="Better ToDo",
         sidebar_icon="mdi:check-circle-outline",
         require_admin=False,

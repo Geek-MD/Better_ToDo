@@ -1,6 +1,6 @@
 """Exercise bidirectional sync against simulated Home Assistant list providers."""
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -8,7 +8,7 @@ import pytest
 from ical.calendar_stream import IcsCalendarStream
 
 from custom_components.better_todo.const import CONF_SHOPPING_SYNC_TARGETS, CONF_TASK_SYNC_TARGETS
-from custom_components.better_todo.list_sync import ListSync, er
+from custom_components.better_todo.list_sync import ListSync, dt_util, er
 from custom_components.better_todo.store import BetterTodoListStore
 from custom_components.better_todo.todo import (
     _EMPTY_ICS,
@@ -34,6 +34,7 @@ def linked_lists(tmp_path, mock_hass, monkeypatch):
     mock_hass.states.get.side_effect = lambda entity: SimpleNamespace(
         state="1", attributes={"supported_features": (
             features.CREATE_TODO_ITEM | features.UPDATE_TODO_ITEM
+            | features.DELETE_TODO_ITEM
             | (features.SET_DESCRIPTION_ON_ITEM if "apple" in entity else 0)
         )},
     )
@@ -46,7 +47,10 @@ def linked_lists(tmp_path, mock_hass, monkeypatch):
         entity = data["entity_id"]
         items = remote[entity]
         if service == "get_items":
-            return {entity: {"items": [item.copy() for item in items.values()]}}
+            statuses = data.get("status", ["needs_action"])
+            return {entity: {"items": [
+                item.copy() for item in items.values() if item["status"] in statuses
+            ]}}
         writes.append((service, data.copy()))
         if service == "add_item":
             uid = f"external-{len(writes)}"
@@ -55,6 +59,9 @@ def linked_lists(tmp_path, mock_hass, monkeypatch):
             if entity in interrupted:
                 interrupted.remove(entity)
                 raise HomeAssistantError("Provider stored the item but lost the acknowledgement")
+            return
+        if service == "remove_item":
+            del items[data["item"]]
             return
         assert service == "update_item"
         item = items[data["item"]]
@@ -137,3 +144,57 @@ async def test_tasks_exchange_notes_only_where_supported(linked_lists):
     assert local.extra_state_attributes["task_details"][uid]["category"] == "Work"
     assert amazon["summary"] == "Informe final"
     assert len([entry for entry in writes if entry[0] == "add_item"]) == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("shopping", [True, False])
+async def test_missing_amazon_export_retries_after_restart(linked_lists, monkeypatch, shopping):
+    restart, _, remote, writes, _ = linked_lists
+    now = NOW
+    monkeypatch.setattr(dt_util, "now", lambda: now)
+    local, sync = await restart(shopping=shopping)
+    await local.async_create_todo_item(TodoItem(summary="Bebidas #2" if shopping else "Informe"))
+    services = sync._hass.services.async_call
+    original = services.side_effect
+    missing_markers = []
+
+    async def fail_before_creation(domain, service, data, **kwargs):
+        if service == "add_item" and data["entity_id"] == "todo.amazon" and not missing_markers:
+            missing_markers.append(data["item"])
+            raise HomeAssistantError("Amazon rejected the request before writing")
+        return await original(domain, service, data, **kwargs)
+
+    services.side_effect = fail_before_creation
+    await sync._async_run(now)
+    assert remote["todo.amazon"] == {}
+    assert len(remote["todo.apple"]) == 1
+    if shopping:
+        # 1.5.0 recorded the marker but had no retry deadline.
+        uid = next(iter(local.sync_items()))
+        old_link = {key: value for key, value in sync._links["amazon-id"][uid].items()
+                    if key != "retry_after"}
+        await sync._save_link("amazon-id", uid, old_link)
+
+    # The destination journal survives a restart and allows time for late visibility.
+    local, sync = await restart(shopping=shopping)
+    await sync._async_run(now)
+    assert remote["todo.amazon"] == {}
+    now += timedelta(minutes=5)
+    await sync._async_run(now)
+    assert [item["summary"] for item in remote["todo.amazon"].values()] == [
+        "Bebidas (2)" if shopping else "Informe",
+    ]
+    amazon_adds = [
+        data["item"] for method, data in writes
+        if method == "add_item" and data["entity_id"] == "todo.amazon"
+    ]
+    assert amazon_adds == missing_markers
+
+    # A late arrival of the first attempt is removed without touching another item.
+    remote["todo.amazon"]["late"] = {
+        "uid": "late", "summary": missing_markers[0].capitalize(), "status": "needs_action",
+    }
+    await sync._async_run(now)
+    assert len(remote["todo.amazon"]) == 1
+    assert "late" not in remote["todo.amazon"]
+    assert len(remote["todo.apple"]) == 1
