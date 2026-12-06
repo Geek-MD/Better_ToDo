@@ -29,7 +29,7 @@
   function _definePanel() {
     // Keep this release's tags separate from older bundles already registered
     // by Home Assistant in the same browser tab.
-    if (customElements.get("better-todo-panel-v140")) return;
+    if (customElements.get("better-todo-panel-v150")) return;
 
     const LitElement = _getLitElementBase();
     if (!LitElement) return;
@@ -558,36 +558,14 @@
       .board-button:focus-visible, .task-check:focus-visible { outline: 2px solid var(--bt-accent); outline-offset: 2px; }
     `;
 
-    // Mirrors the Python _decode_description_structured logic: extract only the
-    // free-text notes portion from the description, skipping leading tag lines
-    // like "[quantity:2] [unit:kg] [category:Meat]".
-    const _tagLineRe = /^\[([a-z_]+):[^\]]+\](\s*\[([a-z_]+):[^\]]+\])*\s*$/;
-    function _parseDescriptionNotes(description) {
-      if (!description) return "";
-      const lines = description.split("\n");
-      const notes = [];
-      let inMeta = true;
-      for (const line of lines) {
-        if (inMeta) {
-          if (_tagLineRe.test(line.trim())) continue;
-          if (line.trim() === "") { inMeta = false; continue; }
-          inMeta = false;
-          notes.push(line);
-        } else {
-          notes.push(line);
-        }
-      }
-      return notes.join("\n").trim();
-    }
-
-    function _shoppingDescription({ quantity, unit, category, notes = "", manual = false }) {
+    function _shoppingDescription({ quantity, unit, category, manual = false }) {
       const safe = (value) => String(value || "").replaceAll("[", "(").replaceAll("]", ")").trim();
       const tags = [];
       if (safe(quantity)) tags.push(`[quantity:${safe(quantity)}]`);
       if (safe(unit)) tags.push(`[unit:${safe(unit)}]`);
       if (safe(category)) tags.push(`[category:${safe(category)}]`);
       if (manual && category) tags.push("[category_mode:manual]");
-      return [tags.join(" "), notes.trim()].filter(Boolean).join("\n\n");
+      return tags.join(" ");
     }
 
     const _FREQ_BY_UNIT = {
@@ -739,6 +717,35 @@
     };
     const _assignmentText = (hass) =>
       _assignmentLabels[hass?.locale?.language?.split("-")[0]] || _assignmentLabels.en;
+    const _quickTagLabels = {
+      en: {
+        task: "Quick tags: !2 priority · @Ana assignee · %tomorrow or %20:30 due · %%tuesday repeat",
+        shopping: "Quick tag: add #2 to the product name to set its quantity",
+        priority: "Priority", noPriority: "No priority", highest: "highest", lowest: "lowest",
+      },
+      es: {
+        task: "Tags rápidos: !2 prioridad · @Ana responsable · %mañana o %20:30 vencimiento · %%martes repetición",
+        shopping: "Tag rápido: añade #2 al nombre del producto para indicar la cantidad",
+        priority: "Prioridad", noPriority: "Sin prioridad", highest: "máxima", lowest: "mínima",
+      },
+      de: {
+        task: "Schnelltags: !2 Priorität · @Ana Zuweisung · %tomorrow oder %20:30 fällig · %%tuesday Wiederholung",
+        shopping: "Schnelltag: #2 im Produktnamen legt die Menge fest",
+        priority: "Priorität", noPriority: "Keine Priorität", highest: "höchste", lowest: "niedrigste",
+      },
+      fr: {
+        task: "Tags rapides : !2 priorité · @Ana responsable · %tomorrow ou %20:30 échéance · %%tuesday répétition",
+        shopping: "Tag rapide : ajoutez #2 au nom du produit pour définir la quantité",
+        priority: "Priorité", noPriority: "Sans priorité", highest: "maximale", lowest: "minimale",
+      },
+      pt: {
+        task: "Tags rápidos: !2 prioridade · @Ana responsável · %tomorrow ou %20:30 prazo · %%tuesday repetição",
+        shopping: "Tag rápido: adicione #2 ao nome do produto para definir a quantidade",
+        priority: "Prioridade", noPriority: "Sem prioridade", highest: "máxima", lowest: "mínima",
+      },
+    };
+    const _quickTagText = (hass) =>
+      _quickTagLabels[hass?.locale?.language?.split("-")[0]] || _quickTagLabels.en;
 
     class BetterTodoTaskDialog extends LitElement {
       static get properties() {
@@ -749,6 +756,7 @@
           supportsAssignment: { type: Boolean },
           usersError: { type: Boolean },
           _assignee: { state: true },
+          _priority: { state: true },
           _open:     { state: true },
           _item:     { state: true },
           _summary:  { state: true },
@@ -775,6 +783,7 @@
         this._open     = false;
         this._item     = null;
         this._summary  = "";
+        this._priority = "";
         this._dueDate  = "";
         this._dueTime  = "";
         this._notes    = "";
@@ -800,6 +809,7 @@
       openCreate() {
         this._item     = null;
         this._assignee = "";
+        this._priority = "";
         this._summary  = "";
         this._dueDate  = "";
         this._dueTime  = "";
@@ -812,10 +822,12 @@
         this._open     = true;
       }
 
-      openEdit(item, rrule, assignee) {
+      openEdit(item, rrule, assignee, priority) {
         this._item = item;
         this._assignee = assignee || "";
         this._initialAssignee = this._assignee;
+        this._priority = priority ? String(priority) : "";
+        this._initialPriority = this._priority;
         this._summary = item.summary || "";
         const dueStr = item.due ? String(item.due) : "";
         if (dueStr.includes("T")) {
@@ -826,7 +838,7 @@
           this._dueDate = dueStr.substring(0, 10);
           this._dueTime = "";
         }
-        this._notes = _parseDescriptionNotes(item.description);
+        this._notes = item.description || "";
         const p = _parseRrule(rrule);
         this._preset   = p.preset;
         this._weekdays = p.weekdays;
@@ -944,6 +956,7 @@
 
         const rruleStr = this._getRecurrenceRule();
         const notes = this._notes.trim();
+        const createSummary = this._priority ? `${summary} !${this._priority}` : summary;
 
         try {
           if (this._item) {
@@ -951,14 +964,7 @@
             const changes = {};
             const initial = this._initialEdit;
             if (summary !== initial.summary) changes.rename = summary;
-            if (notes !== initial.notes) {
-              const tags = [];
-              for (const line of (this._item.description || "").split("\n")) {
-                if (!_tagLineRe.test(line.trim())) break;
-                tags.push(line);
-              }
-              changes.description = [tags.join("\n"), notes].filter(Boolean).join("\n\n");
-            }
+            if (notes !== initial.notes) changes.description = notes;
             if (this._dueDate !== initial.dueDate || this._dueTime !== initial.dueTime) {
               if (this._dueDate && this._dueTime) {
                 changes.due_datetime = `${this._dueDate}T${this._dueTime}:00`;
@@ -979,10 +985,15 @@
                 ...target, user_id: this._assignee || null,
               });
             }
+            if (this._priority !== this._initialPriority) {
+              await this.hass.callService("better_todo", "set_task_priority", {
+                ...target, priority: this._priority ? Number(this._priority) : null,
+              });
+            }
           } else if (this.supportsAssignment && this._assignee) {
             const data = {
               entity_id: this.entityId,
-              summary,
+              summary: createSummary,
               description: notes,
               user_id: this._assignee,
             };
@@ -999,7 +1010,7 @@
               : null;
             const cr = {
               entity_id:   this.entityId,
-              item:        summary,
+              item:        createSummary,
               description: notes,
             };
             if (this._dueDate) {
@@ -1086,6 +1097,7 @@
                     ?disabled=${this._saving}
                     autocomplete="off"
                   />
+                  ${isCreate ? html`<small class="quick-help">${_quickTagText(this.hass).task}</small>` : ""}
                 </div>
 
                 ${this.supportsAssignment ? html`
@@ -1105,6 +1117,21 @@
                     ${this.usersError ? html`<span role="status">${usersErrorLabel}</span>` : ""}
                   </div>
                 ` : ""}
+
+                <div class="field">
+                  <label class="lbl" for="task-priority">${_quickTagText(this.hass).priority}</label>
+                  <select id="task-priority" class="inp sel"
+                    @change=${(e) => { this._priority = e.target.value; }}
+                    ?disabled=${this._saving}>
+                    <option value="" ?selected=${!this._priority}>${_quickTagText(this.hass).noPriority}</option>
+                    ${Array.from({ length: 5 }, (_, index) => index + 1).map((priority) => html`
+                      <option value=${priority} ?selected=${this._priority === String(priority)}>
+                        ${priority}${priority === 1 ? ` — ${_quickTagText(this.hass).highest}` :
+                          priority === 5 ? ` — ${_quickTagText(this.hass).lowest}` : ""}
+                      </option>
+                    `)}
+                  </select>
+                </div>
 
                 <!-- Due date -->
                 <div class="field">
@@ -1436,6 +1463,12 @@
 
           .inp:disabled { opacity: 0.55; }
 
+          .quick-help {
+            color: var(--bt-editor-muted, var(--secondary-text-color));
+            font-size: 0.78rem;
+            line-height: 1.4;
+          }
+
           .textarea {
             resize: vertical;
             min-height: 64px;
@@ -1531,7 +1564,7 @@
       }
     }
 
-    customElements.define("better-todo-task-dialog-v140", BetterTodoTaskDialog);
+    customElements.define("better-todo-task-dialog-v150", BetterTodoTaskDialog);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoTaskList
@@ -1698,6 +1731,10 @@
         return this.hass?.states?.[this.entityId]?.attributes?.task_assignees;
       }
 
+      get _priorities() {
+        return this.hass?.states?.[this.entityId]?.attributes?.task_priorities;
+      }
+
       get _supportsAssignment() {
         return _canAssignTasks(this.hass, this.entityId);
       }
@@ -1718,7 +1755,7 @@
       }
 
       _dialog() {
-        return this.shadowRoot?.querySelector("better-todo-task-dialog-v140");
+        return this.shadowRoot?.querySelector("better-todo-task-dialog-v150");
       }
 
       _openCreate() {
@@ -1734,7 +1771,9 @@
         const rrule =
           this.hass?.states[this.entityId]?.attributes?.task_recurrence?.[item.uid] || "";
         this._loadUsers();
-        this._dialog()?.openEdit(item, rrule, this._assignments?.[item.uid]);
+        this._dialog()?.openEdit(
+          item, rrule, this._assignments?.[item.uid], this._priorities?.[item.uid]
+        );
       }
 
       async _runTaskAction(item, action) {
@@ -1826,14 +1865,20 @@
           const due = _parseDue(item.due);
           sections.get(_dueSection(due, deadlineContext)).push({ item, due });
         }
+        const priorityOf = (item) => this._priorities?.[item.uid] || 6;
+        for (const entries of sections.values()) {
+          entries.sort((left, right) => priorityOf(left.item) - priorityOf(right.item));
+        }
+        completed.sort((left, right) => priorityOf(left) - priorityOf(right));
         const moveUp = L("ui.common.move_up", "Move up");
         const remove = L("ui.common.delete", "Delete");
         const locale = this.hass?.locale?.language;
         const labels = _dueLabels[locale?.split("-")[0]] || _dueLabels.en;
         const renderRow = (item, due, previousItem) => {
           const done = _isComplete(item);
-          const notes = _parseDescriptionNotes(item.description);
+          const notes = item.description;
           const rrule = this.hass?.states[this.entityId]?.attributes?.task_recurrence?.[item.uid];
+          const priority = this._priorities?.[item.uid];
           const recurrence = rrule && _parseRrule(rrule).preset;
           const disabled = this._unavailable || this._pendingItems.has(item.uid);
           return html`
@@ -1844,8 +1889,9 @@
               <button type="button" class="task-summary" ?disabled=${disabled} @click=${() => this._openEdit(item)}>
                 <span class="task-title">${item.summary}</span>
                 ${!done && notes ? html`<small class="task-notes">${notes}</small>` : ""}
-                ${!done && (due || rrule) ? html`
+                ${!done && (due || rrule || priority) ? html`
                   <span class="task-tags">
+                    ${priority ? html`<span class="task-tag priority">!${priority}</span>` : ""}
                     ${due ? html`<span class="task-tag">${_icon("calendarDays")}
                       ${new Date(due.timestamp).toLocaleString(locale, {
                         day: "numeric", month: "short", year: "numeric",
@@ -1951,14 +1997,14 @@
               : html`<p role="status">${this._itemsError ? _boardText(this.hass)[9] : loading}</p>`)
             : (this._card || html`<p role="status">${loading}</p>`)}
           ${this._actionError ? html`<p role="alert">${this._actionError}</p>` : ""}
-          <better-todo-task-dialog-v140
+          <better-todo-task-dialog-v150
             .hass=${this.hass}
             .entityId=${this.entityId}
             .supportsAssignment=${own}
             .users=${this._users}
             .usersError=${this._usersError}
             @item-saved=${() => this._fetchItems()}
-          ></better-todo-task-dialog-v140>
+          ></better-todo-task-dialog-v150>
         `;
       }
 
@@ -2013,6 +2059,7 @@
             padding: 4px 7px; border-radius: 7px; font-size: .82em;
           }
           .task-tag.repeat { background: var(--bt-lilac); }
+          .task-tag.priority { background: var(--bt-avatar-warm); font-weight: 700; }
           .row-actions { display: flex; }
           .row-actions button { padding: 0; width: 30px; height: 42px; color: var(--bt-muted); }
           .row-actions button:disabled, .task-summary:disabled { cursor: default; }
@@ -2023,7 +2070,7 @@
       }
     }
 
-    customElements.define("better-todo-task-list-v140", BetterTodoTaskList);
+    customElements.define("better-todo-task-list-v150", BetterTodoTaskList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoShoppingList
@@ -2226,7 +2273,7 @@
       _editItem(item, detailsForItem) {
         this._editingUid = item.uid;
         this._editDraft = {
-          summary: item.summary,
+          summary: detailsForItem.summary ?? item.summary,
           quantity: detailsForItem.quantity_value || "1",
           unit: detailsForItem.unit || "",
           category: detailsForItem.category || "other",
@@ -2237,7 +2284,8 @@
       async _updateShoppingItem(item, { summary, quantity, unit, category }) {
         const entityId = this.entityId;
         const details = this.hass?.states[entityId]?.attributes?.task_details?.[item.uid] || {};
-        const nextSummary = (summary ?? item.summary).trim();
+        const currentSummary = details.summary ?? item.summary;
+        const nextSummary = (summary ?? currentSummary).trim();
         const nextQuantity = (quantity ?? details.quantity_value ?? "1").trim();
         const nextCategory = category ?? details.category ?? "other";
         if (!nextSummary || !nextQuantity || this._saving) return;
@@ -2247,12 +2295,11 @@
           await this.hass.callService("todo", "update_item", {
             entity_id: entityId,
             item: item.uid,
-            ...(nextSummary !== item.summary ? { rename: nextSummary } : {}),
+            ...(nextSummary !== currentSummary ? { rename: nextSummary } : {}),
             description: _shoppingDescription({
               quantity: nextQuantity,
               unit: unit ?? details.unit,
               category: nextCategory,
-              notes: _parseDescriptionNotes(item.description),
               manual: details.category_mode === "manual" ||
                 (category !== undefined && category !== (details.category || "other")),
             }),
@@ -2356,8 +2403,11 @@
           ` : ""}
           ${this._adding ? html`
             <form class="shopping-add" @submit=${this._addItem}>
-              <input name="summary" aria-label=${shoppingText.product}
-                placeholder=${shoppingText.product} required ?disabled=${this._saving}>
+              <div class="quick-entry">
+                <input name="summary" aria-label=${shoppingText.product}
+                  placeholder=${shoppingText.product} required ?disabled=${this._saving}>
+                <small>${_quickTagText(this.hass).shopping}</small>
+              </div>
               <input name="quantity" aria-label=${shoppingText.quantity}
                 placeholder=${shoppingText.quantity} value="1" inputmode="decimal"
                 pattern=${_shoppingQuantityPattern} required ?disabled=${this._saving}>
@@ -2432,7 +2482,7 @@
                         @dragend=${() => this._drag.reset()}>
                         ${_taskCheck(item, unavailable || this._pendingItems.has(item.uid), () => this._toggle(item))}
                         <button type="button" class="shop-name" ?disabled=${this._saving}
-                          @click=${() => this._editItem(item, detailsForItem)}>${item.summary}${quantity ? html` <small>(${quantity})${unit ? ` ${unit}` : ""}</small>` : ""}</button>
+                          @click=${() => this._editItem(item, detailsForItem)}>${detailsForItem.summary ?? item.summary}${quantity ? html` <small>(${quantity})${unit ? ` ${unit}` : ""}</small>` : ""}</button>
                         ${this._drag.handleFor(item, disabled)}
                       </li>
                     `;
@@ -2477,6 +2527,9 @@
           .shopping-edit > input, .shopping-edit > select, .shopping-amount { grid-column: 1 / -1; }
           .shopping-amount { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 8px; }
           .shopping-add { display: flex; flex-wrap: wrap; gap: 8px; margin-block-end: 12px; }
+          .quick-entry { display: flex; flex: 1 1 240px; flex-direction: column; gap: 4px; }
+          .quick-entry input { flex: none; }
+          .quick-entry small { color: var(--bt-muted); font-size: .78rem; line-height: 1.4; }
           .shopping-category-editor {
             padding: 12px; margin-block-end: 12px; border-radius: 12px; background: var(--bt-neutral);
           }
@@ -2493,7 +2546,7 @@
       }
     }
 
-    customElements.define("better-todo-shopping-list-v140", BetterTodoShoppingList);
+    customElements.define("better-todo-shopping-list-v150", BetterTodoShoppingList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoPanel
@@ -2811,6 +2864,7 @@
             months: result.retention_months,
             custom: result.retention_months !== 1,
             sharedCleanup: result.shared_cleanup,
+            targets: new Set(result.sync_targets || []),
           };
           await this.updateComplete;
           this.shadowRoot.querySelector("#better-todo-list-name")?.focus();
@@ -2837,6 +2891,11 @@
         if (name !== current.original.name) settings.name = name;
         if (current.enabled !== current.original.cleanup_enabled) settings.cleanup_enabled = current.enabled;
         if (current.enabled && months !== current.original.retention_months) settings.retention_months = months;
+        const previousTargets = new Set(current.original.sync_targets || []);
+        if (current.targets.size !== previousTargets.size ||
+          [...current.targets].some((id) => !previousTargets.has(id))) {
+          settings.sync_targets = [...current.targets];
+        }
         if (!Object.keys(settings).length) {
           this._closeListSettings();
           return;
@@ -2859,6 +2918,17 @@
         const [title, name, cleanup, retention, defaultPeriod, customPeriod, months, shared] = _listSettingsText(this.hass);
         const current = this._listSettings;
         const L = (key, fallback) => this.hass?.localize(key) || fallback;
+        const language = this.hass?.locale?.language?.split("-")[0];
+        const syncLabel = ({
+          es: "Sincronización bidireccional", de: "Bidirektionale Synchronisierung",
+          fr: "Synchronisation bidirectionnelle", pt: "Sincronização bidirecional",
+        })[language] || "Two-way sync";
+        const syncHelp = ({
+          es: "Las compras o tareas pendientes de Better ToDo se envían a todos los destinos seleccionados.",
+          de: "Offene Einträge aus Better ToDo werden an alle ausgewählten Listen gesendet.",
+          fr: "Les éléments en attente de Better ToDo sont envoyés à toutes les listes sélectionnées.",
+          pt: "Os itens pendentes do Better ToDo são enviados para todas as listas selecionadas.",
+        })[language] || "Open Better ToDo items are sent to every selected list.";
         return html`
           <dialog class="list-settings" aria-labelledby="better-todo-list-settings-title"
             @cancel=${(event) => {
@@ -2895,6 +2965,24 @@
                     ` : ""}
                     ${current.sharedCleanup ? html`<p class="settings-help">${shared}</p>` : ""}
                   </fieldset>
+                  ${(current.original.external_lists || []).some((list) => list.can_link) ? html`
+                    <fieldset ?disabled=${current.saving}>
+                      <legend>${syncLabel}</legend>
+                      <p class="settings-help">${syncHelp}</p>
+                      ${current.original.external_lists.filter((list) => list.can_link).map((list) => html`
+                        <label class="cleanup-toggle">
+                          <input type="checkbox" .checked=${current.targets.has(list.id)}
+                            @change=${({ target }) => {
+                              const targets = new Set(current.targets);
+                              if (target.checked) targets.add(list.id);
+                              else targets.delete(list.id);
+                              this._listSettings = { ...current, targets };
+                            }}>
+                          ${list.name} (${list.entity_id})
+                        </label>
+                      `)}
+                    </fieldset>
+                  ` : ""}
                 ` : ""}
                 ${current.error ? html`<p role="alert">${current.error}</p>` : ""}
                 <div class="settings-actions">
@@ -3115,15 +3203,15 @@
             </aside>
             <main class="workspace">
               ${this._selectedEntityId ? isShopping ? html`
-                <better-todo-shopping-list-v140 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-shopping-list-v150 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-shopping-list-v140>
+                </better-todo-shopping-list-v150>
               ` : html`
-                <better-todo-task-list-v140 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-task-list-v150 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-task-list-v140>
+                </better-todo-task-list-v150>
               ` : html`<p>${this.hass?.localize("ui.panel.todo.no_lists") || "No lists found."}</p>`}
             </main>
             ${this._renderListSettings()}
@@ -3340,7 +3428,7 @@
       }
     }
 
-    customElements.define("better-todo-panel-v140", BetterTodoPanel);
+    customElements.define("better-todo-panel-v150", BetterTodoPanel);
   }
 
   // ── Registration entry point ────────────────────────────────────────────────

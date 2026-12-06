@@ -63,6 +63,14 @@
         "user_id": {"name": "User ID"}
       }
     },
+    "set_task_priority": {
+      "name": "Set task priority",
+      "description": "Sets a task priority from 1 (highest) to 5 (lowest). Omit the priority to clear it.",
+      "fields": {
+        "item": {"name": "Task UID"},
+        "priority": {"name": "Priority"}
+      }
+    },
     "add_assigned_task": {
       "name": "Add assigned task",
       "description": "Creates a task assigned to a Home Assistant user.",
@@ -91,7 +99,7 @@
     },
     "set_task_details": {
       "name": "Set task details",
-      "description": "Sets description tags on a specific task. Tags are stored in the description field (e.g. [quantity:2] [unit:kg] [category:Meat] [repeat:FREQ=WEEKLY;BYDAY=MO]) so they are visible in the standard HA Tasks panel.",
+      "description": "Sets internal metadata and free-text notes on a task.",
       "fields": {
         "item": {
           "name": "Task UID",

@@ -71,7 +71,7 @@
     },
     "set_task_details": {
       "name": "Definir detalhes da tarefa",
-      "description": "Define tags de descrição para uma tarefa específica. Os tags são armazenados no campo descrição (ex.: [quantity:2] [unit:kg] [category:Carnes] [repeat:FREQ=WEEKLY;BYDAY=MO]) para ficarem visíveis no painel de Tarefas padrão do HA.",
+      "description": "Define metadados internos e notas de texto livre de uma tarefa.",
       "fields": {
         "item": {
           "name": "UID da tarefa",

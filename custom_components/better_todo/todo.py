@@ -36,6 +36,7 @@ try:
 except ModuleNotFoundError:
     from ical.todo import TodoStatus  # ical ≤12  # type: ignore[no-redef]
 
+from ical.types.priority import Priority
 from ical.types.recur import Recur
 
 from homeassistant.components.todo import (
@@ -59,6 +60,7 @@ from .const import (
     ATTR_CATEGORY,
     ATTR_ITEM,
     ATTR_NOTES,
+    ATTR_PRIORITY,
     ATTR_QUANTITY,
     ATTR_RRULE,
     ATTR_UNIT,
@@ -67,6 +69,8 @@ from .const import (
     CONF_SHOPPING_CATEGORY_LABELS,
     CONF_SHOPPING_CATEGORY_OVERRIDES,
     CONF_SHOPPING_CUSTOM_CATEGORIES,
+    CONF_SHOPPING_SYNC_TARGETS,
+    CONF_TASK_SYNC_TARGETS,
     DATA_DEFAULT_LIST_ADDED,
     DEFAULT_COMPLETED_RETENTION_MONTHS,
     DEFAULT_SHOPPING_LIST_KEY,
@@ -79,15 +83,201 @@ from .const import (
     DESC_TAG_REPEAT,
     DESC_TAG_UNIT,
     SERVICE_SET_TASK_DETAILS,
+    SERVICE_SET_TASK_PRIORITY,
     SERVICE_SET_TASK_RECURRENCE,
     SHOPPING_CATEGORIES,
     STORAGE_PATH,
 )
+from .list_sync import ListSync
 from .shopping_sync import ShoppingSync
 from .store import BetterTodoListStore
 
 _LOGGER = logging.getLogger(__name__)
 _ASSIGNEE_CATEGORY_PREFIX = "better-todo-assignee:"
+
+_QUICK_TAG_RE = re.compile(r"(?<!\S)(?P<tag>%%|[%!#@])(?P<value>\S+)")
+_QUICK_NUMBER_RE = re.compile(r"\d+(?:[.,]\d+)?")
+_SHOPPING_TITLE_QUANTITY_RE = re.compile(r"(.+) \((\d+(?:[.,]\d+)?(?:\s*/\s*\d+)?)\)")
+_MAX_PRIORITY = 5
+_QUICK_INTERVAL_RE = re.compile(r"(?P<count>\d+)(?P<unit>[a-z]+)")
+_WEEKDAYS = {
+    "lunes": (0, "MO"),
+    "monday": (0, "MO"),
+    "martes": (1, "TU"),
+    "tuesday": (1, "TU"),
+    "miercoles": (2, "WE"),
+    "wednesday": (2, "WE"),
+    "jueves": (3, "TH"),
+    "thursday": (3, "TH"),
+    "viernes": (4, "FR"),
+    "friday": (4, "FR"),
+    "sabado": (5, "SA"),
+    "saturday": (5, "SA"),
+    "domingo": (6, "SU"),
+    "sunday": (6, "SU"),
+}
+_INTERVAL_UNITS = {
+    "dia": "DAILY",
+    "dias": "DAILY",
+    "day": "DAILY",
+    "days": "DAILY",
+    "semana": "WEEKLY",
+    "semanas": "WEEKLY",
+    "week": "WEEKLY",
+    "weeks": "WEEKLY",
+    "mes": "MONTHLY",
+    "meses": "MONTHLY",
+    "month": "MONTHLY",
+    "months": "MONTHLY",
+    "ano": "YEARLY",
+    "anos": "YEARLY",
+    "year": "YEARLY",
+    "years": "YEARLY",
+}
+
+
+@dataclasses.dataclass(frozen=True)
+class _QuickTags:
+    """Metadata extracted from a newly entered task or product name."""
+
+    summary: str
+    quantity: str | None = None
+    priority: int | None = None
+    assignee: str | None = None
+    due: datetime.date | datetime.datetime | None = None
+    rrule: str | None = None
+
+
+def _quick_value(value: str) -> str:
+    """Normalize a human quick-tag value for accent-insensitive matching."""
+    decomposed = unicodedata.normalize("NFKD", value.casefold())
+    return "".join(char for char in decomposed if not unicodedata.combining(char))
+
+
+def _quick_due(value: str, now: datetime.datetime) -> datetime.date | datetime.datetime | None:
+    """Resolve a supported human deadline in the configured local timezone."""
+    normalized = _quick_value(value)
+    today = now.date()
+    if normalized in {"manana", "tomorrow"}:
+        return today + datetime.timedelta(days=1)
+    if normalized in {"noche", "tonight"}:
+        return now.replace(hour=20, minute=0, second=0, microsecond=0)
+    if match := re.fullmatch(r"(?P<hour>[01]?\d|2[0-3]):(?P<minute>[0-5]\d)", normalized):
+        due = now.replace(
+            hour=int(match.group("hour")), minute=int(match.group("minute")),
+            second=0, microsecond=0,
+        )
+        return due if due > now else due + datetime.timedelta(days=1)
+    if normalized in _WEEKDAYS:
+        weekday, _ = _WEEKDAYS[normalized]
+        days = (weekday - today.weekday()) % 7 or 7
+        return today + datetime.timedelta(days=days)
+    if match := re.fullmatch(r"(?P<count>\d+)(?:dias?|days?)", normalized):
+        return today + datetime.timedelta(days=int(match.group("count")))
+    if match := re.fullmatch(
+        r"(?P<day>\d{1,2})/(?P<month>\d{1,2})/(?P<year>\d{2}|\d{4})",
+        normalized,
+    ):
+        year = int(match.group("year"))
+        if year < 100:
+            year += 2000
+        try:
+            return datetime.date(year, int(match.group("month")), int(match.group("day")))
+        except ValueError:
+            return None
+    return None
+
+
+def _quick_recurrence(
+    value: str, now: datetime.datetime
+) -> tuple[str, datetime.date | datetime.datetime] | None:
+    """Resolve a supported recurrence tag and its first due date."""
+    normalized = _quick_value(value)
+    today = now.date()
+    if match := re.fullmatch(r"(?P<hour>[01]?\d|2[0-3]):(?P<minute>[0-5]\d)", normalized):
+        due = now.replace(
+            hour=int(match.group("hour")), minute=int(match.group("minute")),
+            second=0, microsecond=0,
+        )
+        if due <= now:
+            due += datetime.timedelta(days=1)
+        return "FREQ=DAILY;INTERVAL=1", due
+    if normalized in _WEEKDAYS:
+        weekday, code = _WEEKDAYS[normalized]
+        days = (weekday - today.weekday()) % 7 or 7
+        return f"FREQ=WEEKLY;BYDAY={code}", today + datetime.timedelta(days=days)
+    match = _QUICK_INTERVAL_RE.fullmatch(normalized)
+    if not match or match.group("unit") not in _INTERVAL_UNITS:
+        return None
+    count = int(match.group("count"))
+    if count < 1:
+        return None
+    frequency = _INTERVAL_UNITS[match.group("unit")]
+    if frequency == "DAILY":
+        first_due = today + datetime.timedelta(days=count)
+    elif frequency == "WEEKLY":
+        first_due = today + datetime.timedelta(weeks=count)
+    else:
+        months = count * (12 if frequency == "YEARLY" else 1)
+        year, month_index = divmod(today.year * 12 + today.month - 1 + months, 12)
+        month = month_index + 1
+        first_due = today.replace(
+            year=year,
+            month=month,
+            day=min(today.day, monthrange(year, month)[1]),
+        )
+    return f"FREQ={frequency};INTERVAL={count}", first_due
+
+
+def _parse_quick_tags(summary: str, *, shopping: bool, now: datetime.datetime) -> _QuickTags:
+    """Extract valid quick tags and leave unsupported text untouched."""
+    values: dict[str, Any] = {}
+    spans: list[tuple[int, int]] = []
+    due_date: datetime.date | None = None
+    due_time: datetime.time | None = None
+    time_fallback_date: datetime.date | None = None
+    for match in _QUICK_TAG_RE.finditer(summary):
+        tag, value = match.group("tag"), match.group("value")
+        if shopping and tag == "#" and _QUICK_NUMBER_RE.fullmatch(value):
+            values["quantity"] = value.replace(",", ".")
+        elif (
+            not shopping and tag == "!" and re.fullmatch(r"[1-9]", value)
+            and int(value) <= _MAX_PRIORITY
+        ):
+            values["priority"] = int(value)
+        elif not shopping and tag == "@" and value:
+            values["assignee"] = value.replace("_", " ")
+        elif not shopping and tag == "%" and (due := _quick_due(value, now)) is not None:
+            if isinstance(due, datetime.datetime):
+                due_time = due.timetz()
+                if ":" in value:
+                    time_fallback_date = due.date()
+                else:
+                    due_date = due.date()
+            else:
+                due_date = due
+        elif not shopping and tag == "%%" and (recurrence := _quick_recurrence(value, now)):
+            values["rrule"], recurrence_due = recurrence
+            due_date = (
+                recurrence_due.date()
+                if isinstance(recurrence_due, datetime.datetime)
+                else recurrence_due
+            )
+            if isinstance(recurrence_due, datetime.datetime):
+                due_time = recurrence_due.timetz()
+        else:
+            continue
+        spans.append(match.span())
+    if due_time is not None:
+        target_date = due_date or time_fallback_date or now.date()
+        values["due"] = datetime.datetime.combine(target_date, due_time)
+    elif due_date is not None:
+        values["due"] = due_date
+    cleaned = summary
+    for start, end in reversed(spans):
+        cleaned = cleaned[:start] + cleaned[end:]
+    values["summary"] = " ".join(cleaned.split())
+    return _QuickTags(**values)
 
 # Ordered from the most specific groups to the broadest. Product names are
 # normalized before matching, so accented and mixed-case names work too.
@@ -439,9 +629,7 @@ def _encode_description(
     repeat: str | None = None,
     category_mode: str | None = None,
 ) -> str | None:
-    """Build a description string encoding tag metadata and optional notes.
-
-    The result is human-readable in the HA Tasks panel::
+    """Build the internal iCalendar description from metadata and notes::
 
         [quantity:2] [unit:kg] [category:Meat] [repeat:FREQ=WEEKLY;BYDAY=MO]
 
@@ -486,6 +674,15 @@ def _description_tag(description: str | None, wanted: str) -> str | None:
         if value := parsed.get(wanted):
             return value
     return None
+
+
+def _description_with_recurrence(description: str | None, rrule: str | None) -> str | None:
+    """Replace the recurrence tag while keeping other metadata and notes."""
+    quantity, unit, category, _, notes = _decode_description_structured(description)
+    return _encode_description(
+        quantity, category, notes, unit=unit, repeat=rrule,
+        category_mode=_description_tag(description, DESC_TAG_CATEGORY_MODE),
+    )
 
 
 def _decode_description(
@@ -568,6 +765,16 @@ async def async_setup_entry(
             vol.Optional(ATTR_NOTES): vol.Any(None, cv.string),
         },
         "_async_set_task_details",
+    )
+    platform.async_register_entity_service(
+        SERVICE_SET_TASK_PRIORITY,
+        {
+            vol.Required(ATTR_ITEM): cv.string,
+            vol.Optional(ATTR_PRIORITY): vol.Any(
+                None, vol.All(int, vol.Range(min=1, max=_MAX_PRIORITY))
+            ),
+        },
+        "_async_set_task_priority",
     )
     platform.async_register_entity_service(
         "add_shopping_category",
@@ -653,6 +860,7 @@ class BetterTodoListEntity(TodoListEntity):
         self._calendar = calendar
         self._calendar_lock = asyncio.Lock()
         self._config_entry = config_entry
+        self._list_sync: ListSync | None = None
         self._attr_name = name
         self._attr_unique_id = unique_id
 
@@ -663,11 +871,27 @@ class BetterTodoListEntity(TodoListEntity):
     async def async_added_to_hass(self) -> None:
         """Prune expired tasks on startup and schedule a daily check."""
         await super().async_added_to_hass()
+        if self._config_entry is not None:
+            shopping = isinstance(self, ShoppingListTodoListEntity)
+            self._list_sync = ListSync(
+                self.hass, self._config_entry, self,
+                key=DEFAULT_SHOPPING_LIST_KEY if shopping else self._attr_unique_id,
+                option=CONF_SHOPPING_SYNC_TARGETS if shopping else CONF_TASK_SYNC_TARGETS,
+                shopping=shopping,
+            )
         await self._async_purge_completed(dt_util.now())
         await self.async_update()
         self.async_on_remove(async_track_time_interval(
             self.hass, self._async_cleanup_completed, datetime.timedelta(days=1)
         ))
+        if self._list_sync is not None:
+            self._list_sync.async_start()
+
+    async def async_will_remove_from_hass(self) -> None:
+        """Wait for external operations before unloading the calendar."""
+        if self._list_sync is not None:
+            await self._list_sync.async_stop()
+        await super().async_will_remove_from_hass()
 
     async def _async_cleanup_completed(self, now: datetime.datetime) -> None:
         """Publish the updated list if the daily cleanup removed any tasks."""
@@ -711,7 +935,7 @@ class BetterTodoListEntity(TodoListEntity):
 
     def _retain_completed_item(self, uid: str) -> bool:
         """Return whether a completed record must survive automatic cleanup."""
-        return False
+        return self._list_sync is not None and self._list_sync.retains_completion(uid)
 
     # ------------------------------------------------------------------
     # State helpers
@@ -751,33 +975,65 @@ class BetterTodoListEntity(TodoListEntity):
     # HA state / extra attributes
     # ------------------------------------------------------------------
 
+    def _public_item_text(self, todo: Todo) -> tuple[str, str | None]:
+        """Expose the title and only the user's notes through Home Assistant."""
+        return todo.summary or "", _decode_description_structured(todo.description)[-1]
+
+    def _public_item(self, todo: Todo) -> TodoItem:
+        summary, description = self._public_item_text(todo)
+        return TodoItem(
+            uid=todo.uid, summary=summary, description=description, due=todo.due,
+            completed=todo.completed,
+            status=_ICS_STATUS_TO_HA.get(
+                todo.status or TodoStatus.NEEDS_ACTION, TodoItemStatus.NEEDS_ACTION,
+            ),
+        )
+
     async def async_update(self) -> None:
         """Rebuild ``_attr_todo_items`` from the in-memory calendar."""
-        items: list[TodoItem] = []
-        for todo in self._calendar.todos:
-            items.append(
-                TodoItem(
-                    uid=todo.uid,
-                    summary=todo.summary or "",
-                    status=_ICS_STATUS_TO_HA.get(
-                        todo.status or TodoStatus.NEEDS_ACTION,
-                        TodoItemStatus.NEEDS_ACTION,
-                    ),
-                    due=todo.due,
-                    description=todo.description,
-                    completed=todo.completed,
-                )
-            )
-        self._attr_todo_items = items
+        self._attr_todo_items = [self._public_item(todo) for todo in self._calendar.todos]
+        if self._list_sync is not None:
+            self._list_sync.async_request()
+
+    def sync_items(self) -> dict[str, TodoItem]:
+        """Read the last published calendar snapshot by UID."""
+        return {item.uid: item for item in self._attr_todo_items or () if item.uid}
+
+    async def async_import_sync_item(self, item: TodoItem) -> None:
+        """Import an external item with its preallocated local UID."""
+        await self._async_add_ical_todo(_ha_item_to_ical(item), if_missing=True)
+
+    async def async_is_synced_item_completed(self, uid: str) -> bool:
+        """Check the persisted local status of a linked item."""
+        async with self._calendar_lock:
+            todo = self._find_ical_todo(uid)
+            return todo is not None and todo.status == TodoStatus.COMPLETED
+
+    async def async_apply_sync_changes(
+        self, uid: str, expected: TodoItem, fields: dict[str, str],
+    ) -> TodoItem | None:
+        """Apply remote changes if the local item still matches the sync snapshot."""
+        item = dataclasses.replace(
+            expected,
+            summary=fields.get("summary", expected.summary),
+            description=fields.get("description", expected.description),
+            status=TodoItemStatus(fields["status"]) if "status" in fields else expected.status,
+        )
+        if not await self._async_update_item(item, expected=expected):
+            return None
+        return self.sync_items().get(uid)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """Expose per-task recurrence info and description-tag details."""
         recurrence: dict[str, str] = {}
+        priorities: dict[str, int] = {}
         details: dict[str, dict[str, str]] = {}
         assignees: dict[str, str] = {}
         shopping = isinstance(self, ShoppingListTodoListEntity)
         for todo in self._calendar.todos:
+            if todo.priority:
+                priorities[todo.uid] = min(todo.priority, _MAX_PRIORITY)
             if user_id := _get_assignee(todo):
                 assignees[todo.uid] = user_id
             if todo.rrule:
@@ -794,9 +1050,9 @@ class BetterTodoListEntity(TodoListEntity):
                 if quantity_joined is not None:
                     entry["quantity"] = quantity_joined
                 if shopping:
+                    entry["summary"] = todo.summary or ""
                     quantity, unit = _shopping_quantity_parts(quantity, unit)
-                    if quantity is not None:
-                        entry["quantity_value"] = quantity
+                    entry["quantity_value"] = quantity or "1"
                 if unit is not None:
                     entry["unit"] = unit
                 if category is not None:
@@ -814,6 +1070,7 @@ class BetterTodoListEntity(TodoListEntity):
                 attrs["shopping_category_labels"] = self.shopping_category_labels
         else:
             attrs["task_assignees"] = assignees
+            attrs["task_priorities"] = priorities
         if recurrence:
             attrs["task_recurrence"] = recurrence
         if details:
@@ -825,8 +1082,27 @@ class BetterTodoListEntity(TodoListEntity):
     # ------------------------------------------------------------------
 
     async def async_create_todo_item(self, item: TodoItem) -> None:
-        """Create a new task."""
-        await self._async_add_ical_todo(_ha_item_to_ical(item))
+        """Create a new task, expanding quick tags from its name."""
+        now = dt_util.now().astimezone(dt_util.get_default_time_zone())
+        quick = _parse_quick_tags(item.summary or "", shopping=False, now=now)
+        if not quick.summary:
+            raise ServiceValidationError("A task name is required")
+        todo = _ha_item_to_ical(dataclasses.replace(
+            item,
+            summary=quick.summary,
+            due=item.due or quick.due,
+            description=(
+                _description_with_recurrence(item.description, quick.rrule)
+                if quick.rrule else item.description
+            ),
+        ))
+        if quick.priority is not None:
+            todo.priority = Priority(quick.priority)
+        if quick.assignee:
+            _set_assignee(todo, await self._async_resolve_quick_assignee(quick.assignee))
+        if quick.rrule:
+            todo.rrule = Recur.from_rrule(quick.rrule)
+        await self._async_add_ical_todo(todo)
 
     async def _async_add_ical_todo(self, todo: Todo, *, if_missing: bool = False) -> None:
         """Persist and publish a new calendar task."""
@@ -847,8 +1123,14 @@ class BetterTodoListEntity(TodoListEntity):
 
     async def async_update_todo_item(self, item: TodoItem) -> None:
         """Update a task and retain completed occurrences when a series advances."""
+        await self._async_update_item(item)
+
+    async def _async_update_item(self, item: TodoItem, *, expected: TodoItem | None = None) -> bool:
         async with self._calendar_lock:
             existing = self._find_ical_todo(item.uid)  # type: ignore[arg-type]
+            if expected is not None and (existing is None or self._public_item(existing) != expected):
+                return False
+            item = self._prepare_item_update(item, existing)
             completed_occurrence = None
 
             if (
@@ -868,6 +1150,7 @@ class BetterTodoListEntity(TodoListEntity):
                         completed=dt_util.now().astimezone(datetime.UTC),
                         description=_encode_description(quantity, category, notes, unit=unit),
                         categories=existing.categories.copy(),
+                        priority=existing.priority,
                     )
                     item = dataclasses.replace(
                         item,
@@ -878,6 +1161,7 @@ class BetterTodoListEntity(TodoListEntity):
             todo = _ha_item_to_ical(item)
             if existing is not None:
                 todo.categories = existing.categories.copy()
+                todo.priority = existing.priority
 
             # Preserve the RRULE on updates that don't touch recurrence
             if existing is not None and existing.rrule is not None and todo.rrule is None:
@@ -896,6 +1180,25 @@ class BetterTodoListEntity(TodoListEntity):
                 self._calendar.timezones[:] = previous_timezones
                 raise
         await self.async_update_ha_state(force_refresh=True)
+        return True
+
+    def _prepare_item_update(self, item: TodoItem, existing: Todo | None) -> TodoItem:
+        """Restore internal metadata when a standard client sends plain notes."""
+        if existing is None:
+            return item
+        old = existing.description
+        quantity, unit, category, repeat, _ = _decode_description_structured(old)
+        new_quantity, new_unit, new_category, new_repeat, notes = (
+            _decode_description_structured(item.description)
+        )
+        return dataclasses.replace(item, description=_encode_description(
+            new_quantity or quantity, new_category or category, notes,
+            unit=new_unit or unit, repeat=new_repeat or repeat,
+            category_mode=(
+                _description_tag(item.description, DESC_TAG_CATEGORY_MODE)
+                or _description_tag(old, DESC_TAG_CATEGORY_MODE)
+            ),
+        ))
 
     async def async_delete_todo_items(self, uids: list[str]) -> None:
         """Delete tasks by UID."""
@@ -1081,6 +1384,38 @@ class BetterTodoListEntity(TodoListEntity):
     # Assignment
     # ------------------------------------------------------------------
 
+    async def _async_set_task_priority(
+        self, item: str, priority: int | None = None
+    ) -> None:
+        """Set a task's iCalendar priority or clear it."""
+        if isinstance(self, ShoppingListTodoListEntity):
+            raise ServiceValidationError("Shopping list items cannot have a priority")
+        async with self._calendar_lock:
+            todo = self._find_ical_todo(item)
+            if todo is None:
+                raise ServiceValidationError("Task not found")
+            previous = todo.priority
+            todo.priority = Priority(priority) if priority is not None else None
+            try:
+                await self._async_save()
+            except BaseException:
+                todo.priority = previous
+                raise
+        await self.async_update_ha_state(force_refresh=True)
+
+    async def _async_resolve_quick_assignee(self, name: str) -> str:
+        """Resolve an active human user by display name or user ID."""
+        wanted = _quick_value(name)
+        matches = [
+            user for user in await self.hass.auth.async_get_users()
+            if user.is_active and not user.system_generated
+            and wanted in {_quick_value(user.id), _quick_value(user.name or user.id)}
+        ]
+        if len(matches) != 1:
+            reason = "ambiguous" if matches else "not found"
+            raise ServiceValidationError(f"Assignee '{name}' was {reason}")
+        return matches[0].id
+
     async def _async_validate_assignee(self, user_id: str | None) -> None:
         """Require a human Home Assistant user on regular task lists."""
         if isinstance(self, ShoppingListTodoListEntity):
@@ -1118,7 +1453,9 @@ class BetterTodoListEntity(TodoListEntity):
         rrule: str | None = None,
     ) -> None:
         """Create the task and assignment together without a UID lookup."""
-        if not summary.strip() or not user_id:
+        now = dt_util.now().astimezone(dt_util.get_default_time_zone())
+        quick = _parse_quick_tags(summary, shopping=False, now=now)
+        if not quick.summary or not user_id:
             raise ServiceValidationError("A task name and assignee are required")
         if due_date is not None and due_datetime is not None:
             raise ServiceValidationError("Specify a due date or a due date and time")
@@ -1127,19 +1464,22 @@ class BetterTodoListEntity(TodoListEntity):
             due_datetime = due_datetime.replace(tzinfo=dt_util.get_default_time_zone())
         todo = _ha_item_to_ical(
             TodoItem(
-                summary=summary,
+                summary=quick.summary,
                 status=TodoItemStatus.NEEDS_ACTION,
-                due=due_datetime or due_date,
+                due=due_datetime or due_date or quick.due,
                 description=description,
             )
         )
         _set_assignee(todo, user_id)
-        if rrule:
+        if quick.priority is not None:
+            todo.priority = Priority(quick.priority)
+        recurrence = rrule or quick.rrule
+        if recurrence:
             try:
-                todo.rrule = Recur.from_rrule(rrule)
+                todo.rrule = Recur.from_rrule(recurrence)
             except ValueError as err:
                 raise ServiceValidationError("Invalid task recurrence") from err
-            todo.description = _encode_description(None, None, description, repeat=rrule)
+            todo.description = _description_with_recurrence(description, recurrence)
         await self._async_add_ical_todo(todo)
 
     # ------------------------------------------------------------------
@@ -1285,25 +1625,39 @@ class ShoppingListTodoListEntity(BetterTodoListEntity):
                 },
             )
 
+    def _public_item_text(self, todo: Todo) -> tuple[str, str | None]:
+        """Expose only the product name and its explicit quantity."""
+        summary = todo.summary or ""
+        quantity, unit, _, _, _ = _decode_description_structured(todo.description)
+        quantity, _ = _shopping_quantity_parts(quantity, unit)
+        return (f"{summary} ({quantity})" if quantity else summary), None
+
     def _normalize_item(self, item: TodoItem, *, suggest_unit: bool = False) -> TodoItem:
         """Remove deadlines and assign the product's predefined category."""
+        now = dt_util.now().astimezone(dt_util.get_default_time_zone())
+        quick = _parse_quick_tags(item.summary or "", shopping=True, now=now)
         quantity, unit, category, _repeat, notes = _decode_description_structured(
             item.description
         )
         quantity, unit = _shopping_quantity_parts(quantity, unit)
+        summary = quick.summary
+        if match := _SHOPPING_TITLE_QUANTITY_RE.fullmatch(summary):
+            summary = match[1]
+            quantity = quantity or match[2]
+        quantity = quick.quantity or quantity
         if suggest_unit:
-            quantity = quantity or "1"
-            unit = unit or _shopping_unit_for_product(item.summary or "")
+            unit = unit or _shopping_unit_for_product(summary)
         category_mode = _description_tag(item.description, DESC_TAG_CATEGORY_MODE)
         manual_category = (
             category if category_mode == "manual" and category in self.shopping_categories else None
         )
         return dataclasses.replace(
             item,
+            summary=summary,
             due=None,
             description=_encode_description(
                 quantity,
-                manual_category or self._category_for_product(item.summary or ""),
+                manual_category or self._category_for_product(summary),
                 notes,
                 unit=unit,
                 category_mode="manual" if manual_category else None,
@@ -1366,13 +1720,12 @@ class ShoppingListTodoListEntity(BetterTodoListEntity):
         await super().async_will_remove_from_hass()
 
     def _retain_completed_item(self, uid: str) -> bool:
-        return self._shopping_sync is not None and self._shopping_sync.retains_completion(uid)
+        return super()._retain_completed_item(uid) or (
+            self._shopping_sync is not None and self._shopping_sync.retains_completion(uid)
+        )
 
-    async def async_is_synced_item_completed(self, uid: str) -> bool:
-        """Check the persisted local status of an item linked to a source."""
-        async with self._calendar_lock:
-            todo = self._find_ical_todo(uid)
-            return todo is not None and todo.status == TodoStatus.COMPLETED
+    async def async_import_sync_item(self, item: TodoItem) -> None:
+        await self.async_import_shopping_item(item)
 
     async def async_import_shopping_item(self, item: TodoItem) -> None:
         """Import a pending item exactly once, including after an interrupted run."""
@@ -1382,19 +1735,50 @@ class ShoppingListTodoListEntity(BetterTodoListEntity):
 
     async def async_create_todo_item(self, item: TodoItem) -> None:
         """Create a categorized product with a suggested unit when omitted."""
-        await super().async_create_todo_item(self._normalize_item(item, suggest_unit=True))
+        normalized = self._normalize_item(item, suggest_unit=True)
+        if not normalized.summary:
+            raise ServiceValidationError("A product name is required")
+        await self._async_add_ical_todo(_ha_item_to_ical(normalized))
+
+    def _prepare_item_update(self, item: TodoItem, existing: Todo | None) -> TodoItem:
+        """Retain local shopping details when a client updates the public item."""
+        if existing is None:
+            return self._normalize_item(item)
+        old = existing.description
+        old_quantity, old_unit, old_category, _, old_notes = _decode_description_structured(old)
+        old_quantity, old_unit = _shopping_quantity_parts(old_quantity, old_unit)
+        quantity, unit, category, _, _ = _decode_description_structured(item.description)
+        category_mode = _description_tag(item.description, DESC_TAG_CATEGORY_MODE)
+        summary = item.summary or existing.summary or ""
+        if summary == self._public_item_text(existing)[0]:
+            summary = existing.summary or ""
+        elif match := _SHOPPING_TITLE_QUANTITY_RE.fullmatch(summary):
+            summary = match[1]
+            quantity = quantity or match[2]
+        if not category and not unit and not _description_tag(item.description, DESC_TAG_QUANTITY):
+            unit = old_unit
+        if not category:
+            category_mode = _description_tag(old, DESC_TAG_CATEGORY_MODE)
+        return self._normalize_item(dataclasses.replace(
+            item, summary=summary, description=_encode_description(
+                quantity or old_quantity, category or old_category, old_notes,
+                unit=unit, category_mode=category_mode,
+            ),
+        ))
 
     async def async_update_todo_item(self, item: TodoItem) -> None:
         """Re-categorize a product whenever its name or details change."""
         category = _description_tag(item.description, DESC_TAG_CATEGORY)
-        await super().async_update_todo_item(self._normalize_item(item))
+        await super().async_update_todo_item(item)
         if item.status == TodoItemStatus.COMPLETED and self._shopping_sync is not None:
             self._shopping_sync.async_request()
         if (
             category
             and _description_tag(item.description, DESC_TAG_CATEGORY_MODE) == "manual"
         ):
-            self._remember_product_category(item.summary or "", category)
+            saved = self._find_ical_todo(item.uid or "")
+            if saved is not None:
+                self._remember_product_category(saved.summary or "", category)
 
     async def _async_set_task_recurrence(
         self, item: str, rrule: str | None = None

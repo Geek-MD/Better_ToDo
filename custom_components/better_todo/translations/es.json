@@ -63,6 +63,14 @@
         "user_id": {"name": "ID del usuario"}
       }
     },
+    "set_task_priority": {
+      "name": "Definir prioridad de tarea",
+      "description": "Define una prioridad del 1 (máxima) al 5 (mínima). Omite la prioridad para eliminarla.",
+      "fields": {
+        "item": {"name": "UID de la tarea"},
+        "priority": {"name": "Prioridad"}
+      }
+    },
     "add_assigned_task": {
       "name": "Agregar tarea asignada",
       "description": "Crea una tarea asignada a un usuario de Home Assistant.",
@@ -91,7 +99,7 @@
     },
     "set_task_details": {
       "name": "Definir detalles de tarea",
-      "description": "Define etiquetas en la descripción de una tarea específica. Las etiquetas se guardan en el campo descripción (p. ej. [quantity:2] [unit:kg] [category:Carnes] [repeat:FREQ=WEEKLY;BYDAY=MO]) para que sean visibles en el panel de Tareas estándar de HA.",
+      "description": "Define datos internos y notas de texto libre de una tarea.",
       "fields": {
         "item": {
           "name": "UID de tarea",

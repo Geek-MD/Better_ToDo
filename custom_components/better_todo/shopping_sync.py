@@ -20,7 +20,12 @@ from homeassistant.helpers.event import (
     async_track_time_interval,
 )
 
-from .const import CONF_SHOPPING_SYNC_SOURCES, DOMAIN, SHOPPING_SYNC_STORAGE_PATH
+from .const import (
+    CONF_SHOPPING_SYNC_SOURCES,
+    CONF_SHOPPING_SYNC_TARGETS,
+    DOMAIN,
+    SHOPPING_SYNC_STORAGE_PATH,
+)
 from .store import BetterTodoListStore
 
 if TYPE_CHECKING:
@@ -29,7 +34,7 @@ if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import State
 
-    from .todo import ShoppingListTodoListEntity
+    from .todo import BetterTodoListEntity
 
 _LOGGER = logging.getLogger(__name__)
 _INTERVAL = datetime.timedelta(minutes=1)
@@ -52,7 +57,7 @@ class ShoppingSync:
     """Keep selected external lists linked to the built-in Shopping List."""
 
     def __init__(
-        self, hass: HomeAssistant, entry: ConfigEntry, shopping: ShoppingListTodoListEntity
+        self, hass: HomeAssistant, entry: ConfigEntry, shopping: BetterTodoListEntity
     ) -> None:
         self._hass = hass
         self._entry = entry
@@ -69,7 +74,11 @@ class ShoppingSync:
 
     @property
     def _enabled_sources(self) -> list[str]:
-        return self._entry.options.get(CONF_SHOPPING_SYNC_SOURCES, [])
+        targets = self._entry.options.get(CONF_SHOPPING_SYNC_TARGETS, [])
+        return [
+            source for source in self._entry.options.get(CONF_SHOPPING_SYNC_SOURCES, [])
+            if source not in targets
+        ]
 
     @callback
     def async_start(self) -> None:
@@ -203,7 +212,7 @@ class ShoppingSync:
                 # Reserve the local UID first so a restart between writes cannot duplicate it.
                 await self._async_record(source, uid, link)
             if link["phase"] == "importing":
-                await self._shopping.async_import_shopping_item(
+                await self._shopping.async_import_sync_item(
                     TodoItem(uid=link["local_uid"], summary=title, status=TodoItemStatus.NEEDS_ACTION)
                 )
                 link = {**link, "phase": "open"}

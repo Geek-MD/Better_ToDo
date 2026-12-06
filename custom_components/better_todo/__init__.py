@@ -20,7 +20,9 @@ from .const import (
     CONF_COMPLETED_CLEANUP_ENABLED,
     CONF_COMPLETED_RETENTION_MONTHS,
     CONF_SHOPPING_SYNC_SOURCES,
+    CONF_SHOPPING_SYNC_TARGETS,
     CONF_STORAGE_KEY,
+    CONF_TASK_SYNC_TARGETS,
     CONF_TODO_LIST_NAME,
     DEFAULT_COMPLETED_RETENTION_MONTHS,
     DEFAULT_SHOPPING_LIST_KEY,
@@ -28,6 +30,7 @@ from .const import (
     DOMAIN,
     STORAGE_PATH,
 )
+from .list_sync import supports_list_sync
 from .shopping_sync import supports_shopping_sync
 from .store import BetterTodoListStore
 
@@ -78,6 +81,7 @@ async def _async_assignees(
         vol.Optional("cleanup_enabled"): bool,
         vol.Optional("retention_months"): vol.All(int, vol.Range(min=1), vol.Coerce(int)),
         vol.Optional(CONF_SHOPPING_SYNC_SOURCES): [cv.entity_id],
+        vol.Optional("sync_targets"): [str],
     },
 })
 @callback
@@ -112,7 +116,38 @@ def _async_list_settings(
     friendly_name = state.attributes.get("friendly_name") if state is not None else None
     name = entity.name or friendly_name or original_name
     options = dict(entry.options)
+    target_option = CONF_SHOPPING_SYNC_TARGETS if shopping else CONF_TASK_SYNC_TARGETS
+    reserved_ids = {
+        source_id
+        for other in hass.config_entries.async_entries(DOMAIN)
+        for key in (CONF_SHOPPING_SYNC_SOURCES, CONF_SHOPPING_SYNC_TARGETS, CONF_TASK_SYNC_TARGETS)
+        if not (other.entry_id == entry.entry_id and (
+            key == target_option or (shopping and key == CONF_SHOPPING_SYNC_SOURCES)
+        ))
+        for source_id in other.options.get(key, [])
+    }
     if settings := msg.get("settings"):
+        if "sync_targets" in settings:
+            previous_targets = set(options.get(target_option, []))
+            target_ids: list[str] = []
+            for target_id in dict.fromkeys(settings["sync_targets"]):
+                target = registry.async_get(target_id)
+                if (
+                    not target or target.id != target_id or target.domain != "todo" or target.platform == DOMAIN
+                    or target.id in reserved_ids
+                    or (target.id not in previous_targets
+                        and not supports_list_sync(hass.states.get(target.entity_id)))
+                ):
+                    connection.send_error(
+                        msg["id"], "invalid_target", "Choose an available external list supporting creation and updates",
+                    )
+                    return
+                target_ids.append(target.id)
+            options[target_option] = target_ids
+            if shopping and CONF_SHOPPING_SYNC_SOURCES in options:
+                options[CONF_SHOPPING_SYNC_SOURCES] = [
+                    source for source in options[CONF_SHOPPING_SYNC_SOURCES] if source not in target_ids
+                ]
         if CONF_SHOPPING_SYNC_SOURCES in settings:
             if not shopping:
                 connection.send_error(msg["id"], "invalid_source", "Choose a writable external to-do list")
@@ -121,12 +156,13 @@ def _async_list_settings(
             previous = set(options.get(CONF_SHOPPING_SYNC_SOURCES, []))
             for source_id in dict.fromkeys(settings[CONF_SHOPPING_SYNC_SOURCES]):
                 source = registry.async_get(source_id)
-                if not source or source.domain != "todo" or source.platform == DOMAIN or (
+                if not source or source.domain != "todo" or source.platform == DOMAIN or source.id in reserved_ids or (
                     source.id not in previous and not supports_shopping_sync(hass.states.get(source_id))
                 ):
                     connection.send_error(msg["id"], "invalid_source", "Choose a writable external to-do list")
                     return
-                enabled_ids.append(source.id)
+                if source.id not in options.get(CONF_SHOPPING_SYNC_TARGETS, []):
+                    enabled_ids.append(source.id)
             options[CONF_SHOPPING_SYNC_SOURCES] = enabled_ids
         if "cleanup_enabled" in settings:
             options[CONF_COMPLETED_CLEANUP_ENABLED] = settings["cleanup_enabled"]
@@ -149,19 +185,27 @@ def _async_list_settings(
         ),
         "shared_cleanup": shopping,
     }
-    if shopping:
-        enabled = set(options.get(CONF_SHOPPING_SYNC_SOURCES, []))
-        result["external_lists"] = [
-            {
-                "entity_id": item.entity_id,
-                "name": item.name or item.original_name or item.entity_id,
-                "integration": item.platform,
-                "enabled": item.id in enabled,
-                "can_sync": item.id in enabled or supports_shopping_sync(hass.states.get(item.entity_id)),
-            }
-            for item in registry.entities.values()
-            if item.domain == "todo" and item.platform != DOMAIN and not item.disabled_by
-        ]
+    enabled = set(options.get(CONF_SHOPPING_SYNC_SOURCES, [])) if shopping else set()
+    targets = set(options.get(target_option, []))
+    result["sync_targets"] = list(options.get(target_option, []))
+    result["external_lists"] = [
+        {
+            "id": item.id,
+            "entity_id": item.entity_id,
+            "name": item.name or item.original_name or item.entity_id,
+            "integration": item.platform,
+            "enabled": item.id in enabled,
+            "can_sync": item.id not in targets and (item.id in enabled or (
+                item.id not in reserved_ids and supports_shopping_sync(hass.states.get(item.entity_id))
+            )),
+            "bidirectional": item.id in targets,
+            "can_link": item.id in targets or (
+                item.id not in reserved_ids and supports_list_sync(hass.states.get(item.entity_id))
+            ),
+        }
+        for item in registry.entities.values()
+        if item.domain == "todo" and item.platform != DOMAIN and not item.disabled_by
+    ]
     connection.send_result(msg["id"], result)
 
 
@@ -184,7 +228,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     await panel_custom.async_register_panel(
         hass,
         frontend_url_path="better-todo",
-        webcomponent_name="better-todo-panel-v140",
+        webcomponent_name="better-todo-panel-v150",
         sidebar_title="Better ToDo",
         sidebar_icon="mdi:check-circle-outline",
         require_admin=False,

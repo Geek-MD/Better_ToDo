@@ -71,7 +71,7 @@
     },
     "set_task_details": {
       "name": "Définir les détails d'une tâche",
-      "description": "Définit des étiquettes de description pour une tâche spécifique. Les étiquettes sont stockées dans le champ description (ex. [quantity:2] [unit:kg] [category:Viande] [repeat:FREQ=WEEKLY;BYDAY=MO]) pour être visibles dans le panneau de tâches standard de HA.",
+      "description": "Définit les métadonnées internes et les notes libres d’une tâche.",
       "fields": {
         "item": {
           "name": "UID de la tâche",

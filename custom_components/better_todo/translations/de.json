@@ -71,7 +71,7 @@
     },
     "set_task_details": {
       "name": "Aufgabendetails festlegen",
-      "description": "Setzt Beschreibungs-Tags für eine bestimmte Aufgabe. Die Tags werden im Beschreibungsfeld gespeichert (z. B. [quantity:2] [unit:kg] [category:Fleisch] [repeat:FREQ=WEEKLY;BYDAY=MO]) und sind im Standard-HA-Aufgabenbereich sichtbar.",
+      "description": "Legt interne Metadaten und Freitextnotizen für eine Aufgabe fest.",
       "fields": {
         "item": {
           "name": "Aufgaben-UID",
