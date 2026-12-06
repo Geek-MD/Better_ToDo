@@ -22,7 +22,7 @@ A custom Home Assistant integration that provides a **local, file-based to-do li
 
 It builds on the built-in Local To-do integration. When you complete a recurring task, Better ToDo keeps the finished occurrence in the list and schedules the next one. [Local To-do documentation](https://www.home-assistant.io/integrations/local_todo)
 
-Version **1.5.0** adds quick tags, five editable priority levels, and two-way sync for shopping and task lists. A single Better ToDo list can send its pending items to multiple configured destinations.
+Version **1.5.1** fixes stalled exports to Alexa and distinguishes shopping lists from task lists in external-list settings. Version **1.5.0** introduced quick tags, five editable priority levels, and two-way sync with multiple destinations per list.
 
 ---
 
@@ -172,7 +172,7 @@ Select a shopping or task list in Better ToDo, open **List settings**, and selec
 - Open items added in Better ToDo are sent to every selected destination. Pending items brought in from an external list stay linked to that source. Items with the same title remain separate.
 - Titles and completion or reopening sync in both directions. Task notes sync where the destination supports descriptions. Shopping quantities travel in the title, such as `Milk (2)`. A given field changed on both sides between reads uses the Better ToDo value.
 - Deletions, task deadlines, recurrence, assignment, priority, and shopping notes stay on their own side.
-- Home Assistant's add action does not return an item ID. An outgoing item can briefly show a unique `BTD sync …` title while Better ToDo finds and saves its ID. If creation times out, Better ToDo waits for that item to appear instead of blindly issuing another creation.
+- Home Assistant's add action does not return an item ID. An outgoing item can briefly show a unique `BTD sync …` title while Better ToDo finds and saves its ID. If confirmation is missing, Better ToDo waits and checks again. With Alexa and other destinations that support deletion, it can then retry using the same identifier and clean up duplicate temporary records.
 
 With Apple Reminders, select the writable Home Assistant list that the Companion app pairs with Apple Reminders. Use that list as the destination in Better ToDo. A direct Companion pairing with the Better ToDo entity already has its own two-way sync.
 
