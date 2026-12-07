@@ -29,7 +29,7 @@
   function _definePanel() {
     // Keep this release's tags separate from older bundles already registered
     // by Home Assistant in the same browser tab.
-    if (customElements.get("better-todo-panel-v154")) return;
+    if (customElements.get("better-todo-panel-v155")) return;
 
     const LitElement = _getLitElementBase();
     if (!LitElement) return;
@@ -574,6 +574,17 @@
       }
     `;
 
+    function _confirmItemDeletion(hass, item) {
+      const language = hass?.locale?.language?.split("-")[0];
+      const question = ({
+        es: "¿Eliminar este elemento? Si está vinculado con Alexa, también se eliminará allí.",
+        de: "Diesen Eintrag löschen? Ein verknüpfter Alexa-Eintrag wird ebenfalls gelöscht.",
+        fr: "Supprimer cet élément ? L’élément associé dans Alexa sera aussi supprimé.",
+        pt: "Excluir este item? Se estiver vinculado à Alexa, ele também será excluído lá.",
+      })[language] || "Delete this item? Its linked Alexa item will also be deleted.";
+      return window.confirm(item.summary ? `${question}\n\n${item.summary}` : question);
+    }
+
     function _shoppingDescription({ quantity, unit, category, manual = false }) {
       const safe = (value) => String(value || "").replaceAll("[", "(").replaceAll("]", ")").trim();
       const tags = [];
@@ -884,7 +895,7 @@
       }
 
       async _remove() {
-        if (this._saving || !this._item?.uid) return;
+        if (this._saving || !this._item?.uid || !_confirmItemDeletion(this.hass, this._item)) return;
         this._saving = true;
         this._error = "";
         try {
@@ -1609,7 +1620,7 @@
       }
     }
 
-    customElements.define("better-todo-task-dialog-v154", BetterTodoTaskDialog);
+    customElements.define("better-todo-task-dialog-v155", BetterTodoTaskDialog);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoTaskList
@@ -1800,7 +1811,7 @@
       }
 
       _dialog() {
-        return this.shadowRoot?.querySelector("better-todo-task-dialog-v154");
+        return this.shadowRoot?.querySelector("better-todo-task-dialog-v155");
       }
 
       _openCreate() {
@@ -1846,6 +1857,7 @@
       }
 
       _deleteTask(item) {
+        if (this._pendingItems.has(item.uid) || !_confirmItemDeletion(this.hass, item)) return;
         return this._runTaskAction(item, (data) =>
           this.hass.callService("todo", "remove_item", data));
       }
@@ -2042,14 +2054,14 @@
               : html`<p role="status">${this._itemsError ? _boardText(this.hass)[9] : loading}</p>`)
             : (this._card || html`<p role="status">${loading}</p>`)}
           ${this._actionError ? html`<p role="alert">${this._actionError}</p>` : ""}
-          <better-todo-task-dialog-v154
+          <better-todo-task-dialog-v155
             .hass=${this.hass}
             .entityId=${this.entityId}
             .supportsAssignment=${own}
             .users=${this._users}
             .usersError=${this._usersError}
             @item-saved=${() => this._fetchItems()}
-          ></better-todo-task-dialog-v154>
+          ></better-todo-task-dialog-v155>
         `;
       }
 
@@ -2110,7 +2122,7 @@
       }
     }
 
-    customElements.define("better-todo-task-list-v154", BetterTodoTaskList);
+    customElements.define("better-todo-task-list-v155", BetterTodoTaskList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoShoppingList
@@ -2364,7 +2376,7 @@
       }
 
       async _deleteItem(item) {
-        if (this._saving || this._pendingItems.has(item.uid)) return;
+        if (this._saving || this._pendingItems.has(item.uid) || !_confirmItemDeletion(this.hass, item)) return;
         const entityId = this.entityId;
         this._saving = true;
         this._actionError = "";
@@ -2627,7 +2639,7 @@
       }
     }
 
-    customElements.define("better-todo-shopping-list-v154", BetterTodoShoppingList);
+    customElements.define("better-todo-shopping-list-v155", BetterTodoShoppingList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoPanel
@@ -3025,6 +3037,12 @@
             "Já usada em outra lista ou para importar compras.", "O Home Assistant não permite adicionar e editar itens nesta lista."],
         })[language] || ["No compatible external lists to link.",
           "Already used by another list or for shopping import.", "Home Assistant cannot add and edit items in this list."];
+        const movesFromShopping = ({
+          es: "Al vincularla aquí, dejará de importar elementos a Compras.",
+          de: "Durch das Verknüpfen hier endet der Import in die Einkaufsliste.",
+          fr: "L’association ici arrêtera l’importation vers la liste de courses.",
+          pt: "Vincular aqui interromperá a importação para a lista de compras.",
+        })[language] || "Linking here will stop importing items into Shopping.";
         const destinations = (current?.original?.external_lists || []).filter(
           (list) => list.can_link || list.link_blocked,
         );
@@ -3080,6 +3098,9 @@
                           ${list.name} (${list.entity_id})
                           ${list.link_blocked ? html`<small class="settings-help sync-blocked">
                             ${list.link_blocked === "in_use" ? inUse : notWritable}
+                          </small>` : ""}
+                          ${list.moves_from_shopping ? html`<small class="settings-help sync-blocked">
+                            ${movesFromShopping}
                           </small>` : ""}
                         </span>
                       </label>
@@ -3305,15 +3326,15 @@
             </aside>
             <main class="workspace">
               ${this._selectedEntityId ? isShopping ? html`
-                <better-todo-shopping-list-v154 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-shopping-list-v155 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-shopping-list-v154>
+                </better-todo-shopping-list-v155>
               ` : html`
-                <better-todo-task-list-v154 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-task-list-v155 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-task-list-v154>
+                </better-todo-task-list-v155>
               ` : html`<p>${this.hass?.localize("ui.panel.todo.no_lists") || "No lists found."}</p>`}
             </main>
             ${this._renderListSettings()}
@@ -3531,7 +3552,7 @@
       }
     }
 
-    customElements.define("better-todo-panel-v154", BetterTodoPanel);
+    customElements.define("better-todo-panel-v155", BetterTodoPanel);
   }
 
   // ── Registration entry point ────────────────────────────────────────────────

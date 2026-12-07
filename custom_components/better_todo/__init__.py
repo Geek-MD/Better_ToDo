@@ -129,15 +129,20 @@ def _async_list_settings(
     task_targets = {
         source_id for other in entries for source_id in other.options.get(CONF_TASK_SYNC_TARGETS, [])
     }
-    reserved_ids = {
+    reserved_targets = {
         source_id
         for other in entries
-        for key in (CONF_SHOPPING_SYNC_SOURCES, CONF_SHOPPING_SYNC_TARGETS, CONF_TASK_SYNC_TARGETS)
-        if not (other.entry_id == entry.entry_id and (
-            key == target_option or (shopping and key == CONF_SHOPPING_SYNC_SOURCES)
-        ))
+        for key in (CONF_SHOPPING_SYNC_TARGETS, CONF_TASK_SYNC_TARGETS)
+        if other.entry_id != entry.entry_id or key != target_option
         for source_id in other.options.get(key, [])
     }
+    reserved_sources = {
+        source_id
+        for other in entries if not shopping or other.entry_id != entry.entry_id
+        for source_id in other.options.get(CONF_SHOPPING_SYNC_SOURCES, [])
+    }
+    reserved_ids = reserved_targets | reserved_sources
+    moved_sources: set[str] = set()
     if settings := msg.get("settings"):
         if "sync_targets" in settings:
             previous_targets = set(options.get(target_option, []))
@@ -146,7 +151,8 @@ def _async_list_settings(
                 target = registry.async_get(target_id)
                 if (
                     not target or target.id != target_id or target.domain != "todo" or target.platform == DOMAIN
-                    or target.id in reserved_ids
+                    or target.id in reserved_targets
+                    or (target.id in reserved_sources and (shopping or _external_list_kind(target) != "tasks"))
                     or (target.id not in previous_targets and (
                         _external_list_kind(target) == ("tasks" if shopping else "shopping")
                         or not supports_list_sync(hass.states.get(target.entity_id))
@@ -157,6 +163,12 @@ def _async_list_settings(
                     )
                     return
                 target_ids.append(target.id)
+            if not shopping:
+                moved_sources = set(target_ids) & reserved_sources
+                if current_sources := options.get(CONF_SHOPPING_SYNC_SOURCES):
+                    options[CONF_SHOPPING_SYNC_SOURCES] = [
+                        source for source in current_sources if source not in moved_sources
+                    ]
             options[target_option] = target_ids
             if shopping:
                 options.pop(CONF_AUTO_LINK_ALEXA_SHOPPING, None)
@@ -195,6 +207,16 @@ def _async_list_settings(
             registry.async_update_entity(entity_id, name=name)
             if not shopping:
                 changes.update(title=name, data={**entry.data, CONF_TODO_LIST_NAME: name})
+        if moved_sources:
+            for other in entries:
+                if other.entry_id == entry.entry_id:
+                    continue
+                sources = other.options.get(CONF_SHOPPING_SYNC_SOURCES, [])
+                if moved_sources.intersection(sources):
+                    hass.config_entries.async_update_entry(other, options={
+                        **other.options,
+                        CONF_SHOPPING_SYNC_SOURCES: [source for source in sources if source not in moved_sources],
+                    })
         hass.config_entries.async_update_entry(entry, **changes)
 
     result = {
@@ -215,9 +237,10 @@ def _async_list_settings(
             continue
         kind = _external_list_kind(item)
         state = hass.states.get(item.entity_id)
+        moves_from_shopping = not shopping and kind == "tasks" and item.id in reserved_sources
         link_blocked = None
         if item.id not in targets and kind != other_kind:
-            if item.id in reserved_ids:
+            if item.id in reserved_targets or (item.id in reserved_sources and not moves_from_shopping):
                 link_blocked = "in_use"
             elif not supports_list_sync(state):
                 link_blocked = "not_writable"
@@ -234,6 +257,7 @@ def _async_list_settings(
             "bidirectional": item.id in targets,
             "can_link": item.id in targets or (kind != other_kind and link_blocked is None),
             "link_blocked": link_blocked,
+            "moves_from_shopping": moves_from_shopping and item.id not in targets and link_blocked is None,
         })
     result["external_lists"] = external_lists
     connection.send_result(msg["id"], result)
@@ -258,7 +282,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     await panel_custom.async_register_panel(
         hass,
         frontend_url_path="better-todo",
-        webcomponent_name="better-todo-panel-v154",
+        webcomponent_name="better-todo-panel-v155",
         sidebar_title="Better ToDo",
         sidebar_icon="mdi:check-circle-outline",
         require_admin=False,
