@@ -56,6 +56,8 @@ def supports_shopping_sync(state: State | None) -> bool:
 class ShoppingSync:
     """Keep selected external lists linked to the built-in Shopping List."""
 
+    _sync_mode = "shopping-import-and-completion"
+
     def __init__(
         self, hass: HomeAssistant, entry: ConfigEntry, shopping: BetterTodoListEntity
     ) -> None:
@@ -146,6 +148,8 @@ class ShoppingSync:
             return
         async with self._lock:
             if self._stopped or not self._enabled_sources:
+                if not self._stopped:
+                    _LOGGER.debug("Sync mode=%s skipped: no configured destinations", self._sync_mode)
                 self._watch(frozenset())
                 return
             registry = er.async_get(self._hass)
@@ -154,6 +158,10 @@ class ShoppingSync:
                 if (entry := registry.async_get(source)) and entry.domain == "todo"
                 and entry.platform != DOMAIN
             }
+            _LOGGER.debug(
+                "Sync mode=%s configured=%d resolved=%d",
+                self._sync_mode, len(self._enabled_sources), len(entities),
+            )
             self._watch(frozenset(entities.values()))
             try:
                 await self.async_load()
@@ -165,6 +173,7 @@ class ShoppingSync:
                     continue
                 state = self._hass.states.get(entity_id)
                 if not state or state.state in ("unavailable", "unknown") or not supports_shopping_sync(state):
+                    _LOGGER.debug("Sync mode=%s destination=%s unavailable or read-only", self._sync_mode, entity_id)
                     continue
                 try:
                     await self._async_reconcile(source, entity_id)

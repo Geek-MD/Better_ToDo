@@ -248,7 +248,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     await panel_custom.async_register_panel(
         hass,
         frontend_url_path="better-todo",
-        webcomponent_name="better-todo-panel-v151",
+        webcomponent_name="better-todo-panel-v153",
         sidebar_title="Better ToDo",
         sidebar_icon="mdi:check-circle-outline",
         require_admin=False,

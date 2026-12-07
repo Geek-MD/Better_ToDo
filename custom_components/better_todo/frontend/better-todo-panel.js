@@ -29,7 +29,7 @@
   function _definePanel() {
     // Keep this release's tags separate from older bundles already registered
     // by Home Assistant in the same browser tab.
-    if (customElements.get("better-todo-panel-v151")) return;
+    if (customElements.get("better-todo-panel-v153")) return;
 
     const LitElement = _getLitElementBase();
     if (!LitElement) return;
@@ -1571,7 +1571,7 @@
       }
     }
 
-    customElements.define("better-todo-task-dialog-v151", BetterTodoTaskDialog);
+    customElements.define("better-todo-task-dialog-v153", BetterTodoTaskDialog);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoTaskList
@@ -1762,7 +1762,7 @@
       }
 
       _dialog() {
-        return this.shadowRoot?.querySelector("better-todo-task-dialog-v151");
+        return this.shadowRoot?.querySelector("better-todo-task-dialog-v153");
       }
 
       _openCreate() {
@@ -2004,14 +2004,14 @@
               : html`<p role="status">${this._itemsError ? _boardText(this.hass)[9] : loading}</p>`)
             : (this._card || html`<p role="status">${loading}</p>`)}
           ${this._actionError ? html`<p role="alert">${this._actionError}</p>` : ""}
-          <better-todo-task-dialog-v151
+          <better-todo-task-dialog-v153
             .hass=${this.hass}
             .entityId=${this.entityId}
             .supportsAssignment=${own}
             .users=${this._users}
             .usersError=${this._usersError}
             @item-saved=${() => this._fetchItems()}
-          ></better-todo-task-dialog-v151>
+          ></better-todo-task-dialog-v153>
         `;
       }
 
@@ -2077,7 +2077,7 @@
       }
     }
 
-    customElements.define("better-todo-task-list-v151", BetterTodoTaskList);
+    customElements.define("better-todo-task-list-v153", BetterTodoTaskList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoShoppingList
@@ -2535,7 +2535,7 @@
           .shopping-amount { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 8px; }
           .shopping-add { display: flex; flex-wrap: wrap; gap: 8px; margin-block-end: 12px; }
           .quick-entry { display: flex; flex: 1 1 240px; flex-direction: column; gap: 4px; }
-          .quick-entry input { flex: none; }
+          .shopping-add .quick-entry input { flex: none; box-sizing: border-box; block-size: 48px; }
           .quick-entry small { color: var(--bt-muted); font-size: .78rem; line-height: 1.4; }
           .shopping-category-editor {
             padding: 12px; margin-block-end: 12px; border-radius: 12px; background: var(--bt-neutral);
@@ -2553,7 +2553,7 @@
       }
     }
 
-    customElements.define("better-todo-shopping-list-v151", BetterTodoShoppingList);
+    customElements.define("better-todo-shopping-list-v153", BetterTodoShoppingList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoPanel
@@ -3214,15 +3214,15 @@
             </aside>
             <main class="workspace">
               ${this._selectedEntityId ? isShopping ? html`
-                <better-todo-shopping-list-v151 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-shopping-list-v153 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-shopping-list-v151>
+                </better-todo-shopping-list-v153>
               ` : html`
-                <better-todo-task-list-v151 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-task-list-v153 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-task-list-v151>
+                </better-todo-task-list-v153>
               ` : html`<p>${this.hass?.localize("ui.panel.todo.no_lists") || "No lists found."}</p>`}
             </main>
             ${this._renderListSettings()}
@@ -3439,7 +3439,7 @@
       }
     }
 
-    customElements.define("better-todo-panel-v151", BetterTodoPanel);
+    customElements.define("better-todo-panel-v153", BetterTodoPanel);
   }
 
   // ── Registration entry point ────────────────────────────────────────────────
