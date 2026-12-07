@@ -231,3 +231,43 @@ async def test_alexa_recovers_direct_create_after_lost_confirmation_without_reex
     assert len(local.sync_items()) == 1
     assert len([data for service, data in writes
                 if service == "add_item" and data["entity_id"] == "todo.amazon"]) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("shopping", [True, False])
+async def test_pending_legacy_export_does_not_block_other_local_items(
+    linked_lists, monkeypatch, caplog, shopping,
+):
+    restart, _, remote, writes, _ = linked_lists
+    now = NOW
+    monkeypatch.setattr(dt_util, "now", lambda: now)
+    local, sync = await restart(shopping=shopping)
+    await local.async_create_todo_item(TodoItem(summary="Pendiente"))
+    uid = next(iter(local.sync_items()))
+    marker = "BTD sync 12345678123456781234567812345678"
+    remote["todo.amazon"]["temporary"] = {
+        "uid": "temporary", "summary": marker.capitalize(), "status": "needs_action",
+    }
+    await sync.async_load()
+    await sync._save_link("amazon-id", uid, {
+        "alexa_sent": {"summary": "Pendiente", "status": "needs_action"},
+        "alexa_before": ["temporary"], "export_marker": marker,
+        "alexa_acknowledged": True, "retry_after": (now + timedelta(minutes=15)).timestamp(),
+    })
+    await local.async_create_todo_item(TodoItem(summary="Otro elemento"))
+
+    with caplog.at_level("DEBUG", logger="custom_components.better_todo.list_sync"):
+        await sync._async_run(now)
+    assert "temporary" in remote["todo.amazon"]
+    assert [data["item"] for service, data in writes
+            if service == "add_item" and data["entity_id"] == "todo.amazon"] == ["Otro elemento"]
+    assert "Alexa export waiting for visibility destination=todo.amazon" in caplog.text
+    assert "Alexa export confirmed" in caplog.text
+    assert "Otro elemento" not in caplog.text
+
+    now += timedelta(minutes=15)
+    await sync._async_run(now)
+    await sync._async_run(now)
+    assert {item["summary"] for item in remote["todo.amazon"].values()} == {
+        "Pendiente", "Otro elemento",
+    }

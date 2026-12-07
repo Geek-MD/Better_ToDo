@@ -29,6 +29,7 @@ _REQUIRED = TodoListEntityFeature.CREATE_TODO_ITEM | TodoListEntityFeature.UPDAT
 _MARKER_PREFIX = "BTD sync "
 _MARKER_PATTERN = re.compile(r"BTD sync [0-9a-f]{32}", re.IGNORECASE)
 _RETRY_SECONDS = 300
+_ALEXA_ACK_RETRY_SECONDS = 900
 
 
 def supports_list_sync(state: State | None) -> bool:
@@ -38,6 +39,8 @@ def supports_list_sync(state: State | None) -> bool:
 
 class ListSync(ShoppingSync):
     """Reconcile per-destination links against the last synced item values."""
+
+    _sync_mode = "two-way"
 
     def __init__(
         self, hass: HomeAssistant, entry: ConfigEntry, entity: BetterTodoListEntity,
@@ -169,13 +172,19 @@ class ListSync(ShoppingSync):
         link = {**link, "retry_after": dt_util.now().timestamp() + _RETRY_SECONDS}
         await self._save_link(source, uid, link)
         if not self._active(source, entity_id):
+            _LOGGER.debug("Alexa export skipped: target changed destination=%s uid=%s", entity_id, uid)
             return link
+        _LOGGER.debug("Alexa export: add_item destination=%s uid=%s", entity_id, uid)
         await self._hass.services.async_call(
             "todo", "add_item", {"entity_id": entity_id, "item": link["alexa_sent"]["summary"]},
             blocking=True,
         )
-        link = {**link, "alexa_acknowledged": True}
+        link = {
+            **link, "alexa_acknowledged": True,
+            "retry_after": dt_util.now().timestamp() + _ALEXA_ACK_RETRY_SECONDS,
+        }
         await self._save_link(source, uid, link)
+        _LOGGER.debug("Alexa export: add_item acknowledged destination=%s uid=%s", entity_id, uid)
         return link
 
     async def _finish_alexa_export(
@@ -184,6 +193,7 @@ class ListSync(ShoppingSync):
     ) -> None:
         candidates = self._alexa_candidates(link, remote, claimed)
         if len(candidates) != 1:
+            _LOGGER.debug("Alexa export: awaiting unique remote ID uid=%s matches=%d", uid, len(candidates))
             return
         remote_uid = candidates[0]
         completed_link = {
@@ -195,6 +205,7 @@ class ListSync(ShoppingSync):
             completed_link["export_marker"] = link["export_marker"]
         await self._save_link(source, uid, completed_link)
         claimed.add(remote_uid)
+        _LOGGER.debug("Alexa export confirmed uid=%s", uid)
 
     async def _start_alexa_export(
         self, source: str, entity_id: str, uid: str, local: TodoItem,
@@ -325,6 +336,7 @@ class ListSync(ShoppingSync):
     async def _async_reconcile(self, source: str, entity_id: str) -> None:
         state = self._hass.states.get(entity_id)
         if not supports_list_sync(state):
+            _LOGGER.debug("Two-way sync skipped: destination %s lacks create or update capability", entity_id)
             return
         assert self._links is not None
         features = state.attributes.get("supported_features", 0)
@@ -334,11 +346,16 @@ class ListSync(ShoppingSync):
         can_remove = bool(features & TodoListEntityFeature.DELETE_TODO_ITEM)
         remote = await self._remote(entity_id)
         if remote is None:
+            _LOGGER.debug("Two-way sync skipped: no item snapshot for destination %s", entity_id)
             return
         all_legacy = json.loads(await self._legacy.async_load() or "{}") if self._is_shopping else {}
         legacy = all_legacy.get(source, {})
         local = self._local.sync_items()
         linked = self._links.get(source, {})
+        _LOGGER.debug(
+            "Two-way sync scan local_list=%s destination=%s local=%d remote=%d linked=%d",
+            getattr(self._local, "entity_id", None), entity_id, len(local), len(remote), len(linked),
+        )
         claimed = {entry.get("remote_uid") for entry in linked.values()}
         awaiting_alexa_ids = {
             candidate
@@ -389,14 +406,28 @@ class ListSync(ShoppingSync):
                         await self._finish_alexa_export(source, uid, link, remote, claimed)
                     elif (
                         uid in local and local[uid].status != TodoItemStatus.COMPLETED
-                        and not link.get("alexa_acknowledged")
                         and dt_util.now().timestamp() >= link.get("retry_after", 0)
+                        and not link.get("alexa_retried_acknowledged")
                     ):
+                        if link.get("alexa_acknowledged"):
+                            # Some Alexa calls finish successfully while the item is
+                            # still absent from its refreshed list. Retry once only.
+                            _LOGGER.warning(
+                                "Alexa acknowledged creation but did not show the item in %s; retrying once (uid=%s)",
+                                entity_id, uid,
+                            )
+                            link = {**link, "alexa_retried_acknowledged": True}
                         link = await self._send_alexa_export(source, entity_id, uid, link)
                         refreshed = await self._remote(entity_id)
                         if refreshed is not None:
                             await self._finish_alexa_export(source, uid, link, refreshed, claimed)
                             remote.update(refreshed)
+                    else:
+                        _LOGGER.debug(
+                            "Alexa export waiting for visibility destination=%s uid=%s acknowledged=%s retried=%s",
+                            entity_id, uid, bool(link.get("alexa_acknowledged")),
+                            bool(link.get("alexa_retried_acknowledged")),
+                        )
                 elif "marker" in link:
                     local_item = local.get(uid)
                     marker_present = any(
@@ -435,9 +466,11 @@ class ListSync(ShoppingSync):
                         await self._finish_export(source, entity_id, uid, local_item, link, remote, notes)
                 elif external_item and uid in local:
                     await self._sync_link(source, entity_id, uid, local[uid], external_item, link, notes)
-                if can_remove and link.get("export_marker"):
+                # A migrated item can have only an export marker while Alexa
+                # has yet to return a new UID. Cleanup must wait for that ID.
+                if can_remove and (canonical_uid := link.get("remote_uid")) and link.get("export_marker"):
                     await self._remove_extra_markers(
-                        source, entity_id, link["remote_uid"], link["export_marker"], remote,
+                        source, entity_id, canonical_uid, link["export_marker"], remote,
                     )
             except (HomeAssistantError, OSError, ValueError, TimeoutError) as err:
                 _LOGGER.warning("List sync for %s item %s will retry: %s", entity_id, uid, err)
@@ -452,8 +485,13 @@ class ListSync(ShoppingSync):
             if uid in imported_uids or (
                 uid in self._links.get(source, {}) and not self._links[source][uid].get("rejected")
             ):
+                _LOGGER.debug(
+                    "Export skipped destination=%s uid=%s reason=%s",
+                    entity_id, uid, "imported" if uid in imported_uids else "existing-link",
+                )
                 continue
             if item.status == TodoItemStatus.COMPLETED:
+                _LOGGER.debug("Export skipped destination=%s uid=%s reason=completed", entity_id, uid)
                 continue
             marker = f"{_MARKER_PREFIX}{uuid4().hex}"
             link = {"marker": marker, "initial": self._local_snapshot(item, notes)}

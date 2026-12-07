@@ -22,7 +22,7 @@ A custom Home Assistant integration that provides a **local, file-based to-do li
 
 It builds on the built-in Local To-do integration. When you complete a recurring task, Better ToDo keeps the finished occurrence in the list and schedules the next one. [Local To-do documentation](https://www.home-assistant.io/integrations/local_todo)
 
-Version **1.5.2** sends new purchases and tasks to Alexa using their final titles and recovers stalled exports from earlier versions. Version **1.5.0** introduced quick tags, five editable priority levels, and two-way sync with multiple destinations per list.
+Version **1.5.3** prevents stalled Alexa exports from blocking other items, adds sync diagnostics, and reduces the height of the Shopping List entry field.
 
 ---
 
@@ -175,6 +175,12 @@ Select a shopping or task list in Better ToDo, open **List settings**, and selec
 - Home Assistant's add action does not return an item ID. For Alexa, Better ToDo sends the final title and compares the IDs before and after creation. If there are multiple possible matches, it leaves the link pending. Other destinations can briefly show a unique `BTD sync …` title while Better ToDo confirms the ID.
 
 With Apple Reminders, select the writable Home Assistant list that the Companion app pairs with Apple Reminders. Use that list as the destination in Better ToDo. A direct Companion pairing with the Better ToDo entity already has its own two-way sync.
+
+#### Diagnose outgoing Alexa sync
+
+Check that Alexa is selected under **List settings → Two-way sync** for the particular Better ToDo list. **External lists → Sync purchases** imports purchases and reports completions to the source.
+
+To trace an outgoing item, enable debug logging for Better ToDo from its integration menu in Home Assistant and reproduce the issue. Look for the configured sync mode, the destination entity ID, and the `Alexa export` lines in the downloaded log. These trace the create request, its acknowledgement, and ID confirmation using item IDs instead of titles or notes.
 
 #### Use Apple Reminders with Better ToDo
 
