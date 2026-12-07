@@ -11,6 +11,7 @@ CONF_SHOPPING_CUSTOM_CATEGORIES = "shopping_custom_categories"
 CONF_SHOPPING_CATEGORY_LABELS = "shopping_category_labels"
 CONF_SHOPPING_SYNC_SOURCES = "shopping_sync_sources"
 CONF_SHOPPING_SYNC_TARGETS = "shopping_sync_targets"
+CONF_AUTO_LINK_ALEXA_SHOPPING = "auto_link_alexa_shopping"
 CONF_TASK_SYNC_TARGETS = "task_sync_targets"
 DEFAULT_COMPLETED_RETENTION_MONTHS = 1
 

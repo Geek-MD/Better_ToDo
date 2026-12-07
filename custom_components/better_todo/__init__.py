@@ -17,6 +17,7 @@ from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import config_validation as cv, entity_registry as er
 
 from .const import (
+    CONF_AUTO_LINK_ALEXA_SHOPPING,
     CONF_COMPLETED_CLEANUP_ENABLED,
     CONF_COMPLETED_RETENTION_MONTHS,
     CONF_SHOPPING_SYNC_SOURCES,
@@ -157,6 +158,8 @@ def _async_list_settings(
                     return
                 target_ids.append(target.id)
             options[target_option] = target_ids
+            if shopping:
+                options.pop(CONF_AUTO_LINK_ALEXA_SHOPPING, None)
             if shopping and CONF_SHOPPING_SYNC_SOURCES in options:
                 options[CONF_SHOPPING_SYNC_SOURCES] = [
                     source for source in options[CONF_SHOPPING_SYNC_SOURCES] if source not in target_ids
@@ -180,6 +183,7 @@ def _async_list_settings(
                 if source.id not in options.get(CONF_SHOPPING_SYNC_TARGETS, []):
                     enabled_ids.append(source.id)
             options[CONF_SHOPPING_SYNC_SOURCES] = enabled_ids
+            options.pop(CONF_AUTO_LINK_ALEXA_SHOPPING, None)
         if "cleanup_enabled" in settings:
             options[CONF_COMPLETED_CLEANUP_ENABLED] = settings["cleanup_enabled"]
         if "retention_months" in settings:
@@ -203,29 +207,35 @@ def _async_list_settings(
     }
     enabled = set(options.get(CONF_SHOPPING_SYNC_SOURCES, [])) if shopping else set()
     targets = set(options.get(target_option, []))
+    other_kind = "tasks" if shopping else "shopping"
     result["sync_targets"] = list(options.get(target_option, []))
-    result["external_lists"] = [
-        {
+    external_lists = []
+    for item in registry.entities.values():
+        if item.domain != "todo" or item.platform == DOMAIN or item.disabled_by:
+            continue
+        kind = _external_list_kind(item)
+        state = hass.states.get(item.entity_id)
+        link_blocked = None
+        if item.id not in targets and kind != other_kind:
+            if item.id in reserved_ids:
+                link_blocked = "in_use"
+            elif not supports_list_sync(state):
+                link_blocked = "not_writable"
+        external_lists.append({
             "id": item.id,
             "entity_id": item.entity_id,
             "name": item.name or item.original_name or item.entity_id,
             "integration": item.platform,
-            "sync_kind": "tasks" if item.id in task_targets else _external_list_kind(item),
+            "sync_kind": "tasks" if item.id in task_targets else kind,
             "enabled": item.id in enabled,
             "can_sync": item.id not in targets and (item.id in enabled or (
-                item.id not in reserved_ids and _external_list_kind(item) != "tasks"
-                and supports_shopping_sync(hass.states.get(item.entity_id))
+                item.id not in reserved_ids and kind != "tasks" and supports_shopping_sync(state)
             )),
             "bidirectional": item.id in targets,
-            "can_link": item.id in targets or (
-                item.id not in reserved_ids
-                and _external_list_kind(item) != ("tasks" if shopping else "shopping")
-                and supports_list_sync(hass.states.get(item.entity_id))
-            ),
-        }
-        for item in registry.entities.values()
-        if item.domain == "todo" and item.platform != DOMAIN and not item.disabled_by
-    ]
+            "can_link": item.id in targets or (kind != other_kind and link_blocked is None),
+            "link_blocked": link_blocked,
+        })
+    result["external_lists"] = external_lists
     connection.send_result(msg["id"], result)
 
 
@@ -248,7 +258,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     await panel_custom.async_register_panel(
         hass,
         frontend_url_path="better-todo",
-        webcomponent_name="better-todo-panel-v153",
+        webcomponent_name="better-todo-panel-v154",
         sidebar_title="Better ToDo",
         sidebar_icon="mdi:check-circle-outline",
         require_admin=False,

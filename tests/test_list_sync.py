@@ -7,7 +7,11 @@ from unittest.mock import AsyncMock
 import pytest
 from ical.calendar_stream import IcsCalendarStream
 
-from custom_components.better_todo.const import CONF_SHOPPING_SYNC_TARGETS, CONF_TASK_SYNC_TARGETS
+from custom_components.better_todo.const import (
+    CONF_AUTO_LINK_ALEXA_SHOPPING,
+    CONF_SHOPPING_SYNC_TARGETS,
+    CONF_TASK_SYNC_TARGETS,
+)
 from custom_components.better_todo.list_sync import ListSync, dt_util, er
 from custom_components.better_todo.store import BetterTodoListStore
 from custom_components.better_todo.todo import (
@@ -88,6 +92,40 @@ def linked_lists(tmp_path, mock_hass, monkeypatch):
         return local, sync
 
     return restart, destinations, remote, writes, interrupted
+
+
+@pytest.mark.asyncio
+async def test_new_shopping_list_links_only_the_unambiguous_alexa_destination(linked_lists, monkeypatch):
+    restart, _, remote, writes, _ = linked_lists
+    local, sync = await restart(shopping=True)
+    hass, entry = sync._hass, sync._entry
+    entry.options = {CONF_AUTO_LINK_ALEXA_SHOPPING: True}
+    shop = SimpleNamespace(
+        id="amazon-id", entity_id="todo.amazon", domain="todo",
+        platform="alexa_devices", translation_key="shop", disabled_by=None,
+    )
+    second = SimpleNamespace(**{**vars(shop), "id": "other-id", "entity_id": "todo.other"})
+    entities = {"amazon-id": shop, "other-id": second}
+    registry = SimpleNamespace(entities=entities, async_get=entities.get)
+    monkeypatch.setattr(er, "async_get", lambda _hass: registry)
+    hass.config_entries.async_entries.return_value = [entry]
+    hass.config_entries.async_update_entry.side_effect = lambda entry, *, options: setattr(entry, "options", options)
+    await local.async_create_todo_item(TodoItem(summary="Leche"))
+
+    await sync._async_run(NOW)
+    assert not writes
+    hass.config_entries.async_update_entry.assert_not_called()
+
+    entities.pop("other-id")
+    await sync._async_run(NOW)
+    assert entry.options == {CONF_SHOPPING_SYNC_TARGETS: ["amazon-id"]}
+    assert [item["summary"] for item in remote["todo.amazon"].values()] == ["Leche"]
+    assert not remote["todo.apple"]
+
+    entry.options = {CONF_SHOPPING_SYNC_TARGETS: []}
+    await sync._async_run(NOW)
+    assert entry.options == {CONF_SHOPPING_SYNC_TARGETS: []}
+    hass.config_entries.async_update_entry.assert_called_once()
 
 
 @pytest.mark.asyncio
