@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.6] - 2026-12-07
+
+### Changed
+
+- Keep general External lists settings focused on visibility and manage purchase imports from the Shopping List settings.
+- Hide a bidirectional destination from the purchase-import choices while it is selected for two-way sync.
+- Show the Better ToDo logo in the Home Assistant sidebar with the current theme’s icon colors.
+
 ## [1.5.5] - 2026-12-07
 
 ### Fixed

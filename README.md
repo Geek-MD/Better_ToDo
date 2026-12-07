@@ -22,7 +22,7 @@ A custom Home Assistant integration that provides a **local, file-based to-do li
 
 It builds on the built-in Local To-do integration. When you complete a recurring task, Better ToDo keeps the finished occurrence in the list and schedules the next one. [Local To-do documentation](https://www.home-assistant.io/integrations/local_todo)
 
-Version **1.5.5** adds confirmation before deleting, syncs explicit deletions to linked Alexa items, and lets the Alexa To-do List move from a legacy shopping import to task sync.
+Version **1.5.6** puts sync controls in each list’s settings, keeps external-list visibility in general settings, and adds the Better ToDo logo to the Home Assistant sidebar.
 
 ---
 
@@ -30,7 +30,7 @@ Version **1.5.5** adds confirmation before deleting, syncs explicit deletions to
 
 - **Custom sidebar panel** – open *Better ToDo* at `/better-todo` to switch lists from the sidebar and manage tasks on the board. The selected list shows a progress meter, due dates, and recurrence indicators. The panel adapts to narrow screens and Home Assistant's dark mode. Lists supplied by other integrations use Home Assistant's native card inside the new layout.
 - **Panel appearance** – choose **Default**, **High contrast**, or one of 13 palettes inspired by [Homebridge UI](https://github.com/homebridge/homebridge-config-ui-x/blob/latest/ui/src/scss/themes/themes-light.scss#L349-L361) under **Settings → Appearance**. Preview the colors in the current Home Assistant light or dark mode and select **Save** to remember your choice in this browser. Saved Ocean, Forest, and Sunset themes open as Teal, Green, and Orange respectively. External list cards can retain their native Home Assistant styling.
-- **External lists** – select shopping sources and show or hide individual external shopping and task lists from **Settings → External lists**.
+- **External list visibility** – show or hide individual external shopping and task lists from **Settings → External lists**. This preference is saved in the browser.
 - **Two-way sync** – link writable Home Assistant lists from **List settings**. Each destination keeps its own item IDs. Shopping quantities appear in external titles, and task notes are shared with destinations that support descriptions.
 - **Completed tasks** – completed tasks appear crossed out below active tasks in their own column or shopping category. Use **Hide completed** or **Show completed** to change their visibility across the panel. The preference lasts for the browser session, and hiding tasks does not change the progress calculation.
 - **Due-date sections** – each unassigned or assignee column on Better ToDo task lists shows overdue tasks, tasks due today, tasks due from tomorrow through the next seven calendar days, tasks scheduled further out, and tasks without a due date. Each task appears once and empty sections are hidden. Date-only tasks remain due through the end of their day. Timed tasks become overdue at their due time. The panel uses the time zone selected in Home Assistant.
@@ -156,9 +156,9 @@ The built-in **Shopping List** (`todo.shopping_list`) is automatically created o
 ### Import purchases and report completions
 
 1. Install and configure the provider in Home Assistant. Examples include Alexa Devices, Bring!, Mealie, Local To-do, and writable CalDAV task lists such as Nextcloud. Availability depends on your Home Assistant version and the provider exposing a writable `todo.*` entity. For Alexa, use Alexa Devices with to-do list support.
-2. As a Home Assistant administrator, open **Better ToDo → Settings → External lists**.
-3. The dialog lists integrations that expose external to-do lists in your Home Assistant instance. Use the checkbox next to an integration to select all its eligible lists, or use **Sync purchases** on individual lists. Saving imports their currently pending items into Better ToDo's built-in Shopping List, using its usual category, quantity, and unit defaults.
-4. Use **Show in panel** to control whether each external shopping or task list appears in the Better ToDo sidebar and compact list picker. Visibility is saved in this browser and works independently of sync.
+2. As a Home Assistant administrator, select **Shopping List → List settings** in Better ToDo.
+3. Under **Import purchases**, select the source lists and save. Better ToDo imports their pending items using its usual category, quantity, and unit defaults. A destination selected under **Two-way sync** already imports items and is omitted from the separate import choices.
+4. Use **Settings → External lists → Show in panel** to control whether an external list appears in the Better ToDo sidebar and compact list picker. Visibility is saved in this browser and works independently of sync.
 
 Checking off an imported item in Better ToDo marks the corresponding item complete in its source list. Source links survive restarts, and failed completions are retried while that source is enabled. When Better ToDo observes a linked source item complete and later sees it pending again, it imports a new purchase. Sync reacts to Home Assistant state changes and checks once per minute as a fallback. Changes made in a provider become visible after its Home Assistant integration receives them.
 
@@ -185,7 +185,7 @@ With Apple Reminders, select the writable Home Assistant list that the Companion
 
 #### Diagnose outgoing Alexa sync
 
-Check that Alexa is selected under **List settings → Two-way sync** for the particular Better ToDo list. **External lists → Sync purchases** imports purchases and reports completions to the source.
+Check that Alexa is selected under **List settings → Two-way sync** for the particular Better ToDo list. **Shopping List → List settings → Import purchases** imports purchases and reports completions to the source.
 
 To trace an outgoing item, enable debug logging for Better ToDo from its integration menu in Home Assistant and reproduce the issue. Look for the configured sync mode, the destination entity ID, and the `Alexa export` lines in the downloaded log. These trace the create request, its acknowledgement, and ID confirmation using item IDs instead of titles or notes.
 
@@ -196,7 +196,7 @@ Set up **Reminders Sync** in the **Home Assistant Companion app on your iPhone o
 1. In Home Assistant, go to **Settings → Devices & services → Add integration → Local to-do** and create a list such as **Apple Groceries**. This is the source list for Better ToDo's built-in Shopping List. [Local to-do documentation](https://www.home-assistant.io/integrations/local_todo/)
 2. On your iPhone or iPad, open the **Home Assistant** app and go to **Settings → Companion app → Reminders Sync**. Grant the app full access to Reminders when prompted.
 3. Tap **Add**. Choose your Home Assistant server if prompted, select the **Groceries** list from Apple Reminders and **Apple Groceries** as the Home Assistant list, set **Sync direction** to **Two-way**, and tap **Save**. This direction lets new reminders reach Home Assistant and completions travel back to Apple Reminders. Repeat for each list you want to pair. If the new Home Assistant list is missing, tap the refresh icon in Reminders Sync.
-4. As a Home Assistant administrator, open **Better ToDo → Settings → External lists**. Find **Apple Groceries** under **Local To-do**, enable **Sync purchases** for that list, and save. You can clear **Show in panel** for the source list and still sync it.
+4. As a Home Assistant administrator, open **Better ToDo → Shopping List → List settings → Import purchases**, select **Apple Groceries**, and save. **Settings → External lists → Show in panel** controls whether the source list appears in the panel.
 5. To test the setup, add an item in Apple Reminders and tap **Sync now** in the Companion app. The item should appear in **Apple Groceries** in Home Assistant and then in the Better ToDo Shopping List. Complete it in Better ToDo, wait for it to be checked off in **Apple Groceries**, and run **Sync now** again to confirm the completion appears in Apple Reminders.
 
 For a general task list, you can pair Apple Reminders directly with a regular Better ToDo `todo.*` entity in step 3. That setup uses the Companion app to sync that task list, so the shopping import in step 4 is only needed for the grocery workflow.

@@ -104,6 +104,10 @@ def _register_ha_stubs() -> None:
     ha_http.StaticPathConfig = StaticPathConfig
     sys.modules.setdefault("homeassistant.components.http", ha_http)
 
+    ha_frontend = types.ModuleType("homeassistant.components.frontend")
+    ha_frontend.add_extra_js_url = lambda *_args: None
+    sys.modules.setdefault("homeassistant.components.frontend", ha_frontend)
+
     # --- homeassistant.components.panel_custom ---
     ha_panel_custom = types.ModuleType("homeassistant.components.panel_custom")
 

@@ -1,10 +1,10 @@
 {
   "name": "better-todo-frontend",
-  "version": "1.5.5",
+  "version": "1.5.6",
   "private": true,
   "type": "module",
   "scripts": {
-    "lint:js": "eslint custom_components/better_todo/frontend/better-todo-panel.js",
+    "lint:js": "eslint custom_components/better_todo/frontend",
     "check:js": "node --check custom_components/better_todo/frontend/better-todo-panel.js && npm run lint:js",
     "test:frontend": "node --test tests/test_frontend_assignment.mjs"
   },

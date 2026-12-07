@@ -30,7 +30,7 @@ async def test_async_setup_registers_static_path_and_panel(mock_hass):
     with patch(
         "custom_components.better_todo.panel_custom.async_register_panel",
         new_callable=AsyncMock,
-    ) as mock_register:
+    ) as mock_register, patch("custom_components.better_todo.add_extra_js_url") as mock_extra_js:
         from custom_components.better_todo import async_setup
 
         result = await async_setup(mock_hass, {})
@@ -41,20 +41,23 @@ async def test_async_setup_registers_static_path_and_panel(mock_hass):
     mock_http.async_register_static_paths.assert_called_once()
     call_args = mock_http.async_register_static_paths.call_args
     static_configs = call_args[0][0]
-    assert len(static_configs) == 1
-    static_config = static_configs[0]
+    static_config, icon_asset = static_configs
     bundle = Path(static_config.path)
     assert bundle.name == "better-todo-panel.js"
     fingerprint = sha256(bundle.read_bytes()).hexdigest()[:16]
     assert static_config.url_path == f"/better_todo_static/better-todo-panel.{fingerprint}.js"
     assert static_config.cache_headers is False
+    assert Path(icon_asset.path).name == "better-todo-icon.js"
+    assert Path(icon_asset.path).is_file()
+    mock_extra_js.assert_called_once_with(mock_hass, icon_asset.url_path)
 
     # Panel registered
     mock_register.assert_called_once()
     kwargs = mock_register.call_args.kwargs
-    assert kwargs["webcomponent_name"] == "better-todo-panel-v155"
+    assert kwargs["webcomponent_name"] == "better-todo-panel-v156"
     assert kwargs["frontend_url_path"] == "better-todo"
     assert kwargs["sidebar_title"] == "Better ToDo"
+    assert kwargs["sidebar_icon"] == "better-todo:logo"
     assert kwargs["js_url"] == static_config.url_path
 
 
