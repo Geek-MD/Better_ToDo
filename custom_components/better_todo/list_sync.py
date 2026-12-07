@@ -5,6 +5,7 @@ import json
 import logging
 import re
 from collections import Counter
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
@@ -27,6 +28,7 @@ from .shopping_sync import ShoppingSync
 from .store import BetterTodoListStore
 
 if TYPE_CHECKING:
+    from collections.abc import AsyncIterator
     from datetime import datetime
 
     from homeassistant.config_entries import ConfigEntry
@@ -120,9 +122,37 @@ class ListSync(ShoppingSync):
             return True
         return any(
             (link := self._links.get(source, {}).get(local_uid))
-            and link.get("local", {}).get("status") != TodoItemStatus.COMPLETED
+            and (link.get("delete_requested") or link.get("local", {}).get("status") != TodoItemStatus.COMPLETED)
             for source in self._enabled_sources
         )
+
+    @asynccontextmanager
+    async def async_stage_alexa_deletions(self, uids: list[str]) -> AsyncIterator[None]:
+        """Record explicit deletions before committing the local calendar."""
+        if not self._enabled_sources:
+            yield
+            return
+        async with self._lock:
+            registry = er.async_get(self._hass)
+            sources = [
+                source for source in self._enabled_sources
+                if (target := registry.async_get(source)) and target.platform == "alexa_devices"
+            ]
+            if sources:
+                await self.async_load()
+                assert self._links is not None
+                updated = dict(self._links)
+                existing = self._local.sync_items().keys() & set(uids)
+                for source in sources:
+                    if (links := updated.get(source)) and (affected := links.keys() & existing):
+                        updated[source] = {
+                            **links,
+                            **{uid: {**links[uid], "delete_requested": True} for uid in affected},
+                        }
+                if updated != self._links:
+                    await self._store.async_store(json.dumps(updated))
+                    self._links = updated
+            yield
 
     async def _save_link(self, source: str, uid: str, link: dict[str, Any]) -> None:
         assert self._links is not None
@@ -248,6 +278,8 @@ class ListSync(ShoppingSync):
         }
         if link.get("export_marker"):
             completed_link["export_marker"] = link["export_marker"]
+        if link.get("delete_requested"):
+            completed_link["delete_requested"] = True
         await self._save_link(source, uid, completed_link)
         claimed.add(remote_uid)
         _LOGGER.debug("Alexa export confirmed uid=%s", uid)
@@ -281,7 +313,7 @@ class ListSync(ShoppingSync):
             remote.update(refreshed)
 
     async def _remove_extra_markers(
-        self, source: str, entity_id: str, canonical_uid: str,
+        self, source: str, entity_id: str, canonical_uid: str | None,
         marker: str, remote: dict[str, dict[str, Any]],
     ) -> None:
         for remote_uid, item in remote.items():
@@ -378,6 +410,30 @@ class ListSync(ShoppingSync):
                 **link, "local": local_values, "remote": remote_values, "publish": [],
             })
 
+    async def _reconcile_alexa_deletion(
+        self, source: str, entity_id: str, uid: str, link: dict[str, Any],
+        remote: dict[str, dict[str, Any]], claimed: set[str | None], *, can_remove: bool,
+    ) -> None:
+        if uid in self._local.sync_items():
+            # The process can stop after staging the deletion but before saving the calendar.
+            restored = dict(link)
+            restored.pop("delete_requested")
+            await self._save_link(source, uid, restored)
+            return
+        if not can_remove or not self._active(source, entity_id):
+            return
+        remote_uid = link.get("remote_uid")
+        if remote_uid is None and link.get("alexa_acknowledged"):
+            await self._finish_alexa_export(source, uid, link, remote, claimed)
+            assert self._links is not None
+            remote_uid = self._links[source][uid].get("remote_uid")
+        if remote_uid in remote and self._active(source, entity_id):
+            await self._hass.services.async_call(
+                "todo", "remove_item", {"entity_id": entity_id, "item": remote_uid}, blocking=True,
+            )
+        if marker := link.get("export_marker") or link.get("marker"):
+            await self._remove_extra_markers(source, entity_id, remote_uid, marker, remote)
+
     async def _async_reconcile(self, source: str, entity_id: str) -> None:
         state = self._hass.states.get(entity_id)
         if not supports_list_sync(state):
@@ -434,6 +490,11 @@ class ListSync(ShoppingSync):
                 return
             external_item = remote.get(link.get("remote_uid", ""))
             try:
+                if alexa and link.get("delete_requested"):
+                    await self._reconcile_alexa_deletion(
+                        source, entity_id, uid, link, remote, claimed, can_remove=can_remove,
+                    )
+                    continue
                 if link.get("importing") and external_item:
                     await self._local.async_import_sync_item(TodoItem(
                         uid=uid, summary=external_item["summary"],

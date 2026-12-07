@@ -95,6 +95,66 @@ def linked_lists(tmp_path, mock_hass, monkeypatch):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("shopping", [True, False])
+async def test_explicit_deletion_retries_linked_alexa_item_after_restart(linked_lists, shopping):
+    restart, _, remote, writes, _ = linked_lists
+    local, sync = await restart(shopping=shopping)
+    local._list_sync = sync
+    await local.async_create_todo_item(TodoItem(summary="Leche"))
+    uid = next(iter(local.sync_items()))
+    await sync._async_run(NOW)
+    alexa_uid = next(iter(remote["todo.amazon"]))
+    remote["todo.amazon"]["unrelated"] = {
+        "uid": "unrelated", "summary": "Leche", "status": "completed",
+    }
+    await local.async_delete_todo_items([uid])
+    assert uid not in local.sync_items()
+
+    hass = sync._hass
+    provider = hass.services.async_call.side_effect
+
+    async def fail_remove(domain, service, data, **kwargs):
+        if service == "remove_item":
+            raise HomeAssistantError("Alexa temporarily unavailable")
+        return await provider(domain, service, data, **kwargs)
+
+    hass.services.async_call.side_effect = fail_remove
+    await sync._async_run(NOW)
+    assert alexa_uid in remote["todo.amazon"]
+
+    hass.services.async_call.side_effect = provider
+    local, sync = await restart(shopping=shopping)
+    await sync._async_run(NOW)
+    await sync._async_run(NOW)
+    assert not local.sync_items()
+    assert set(remote["todo.amazon"]) == {"unrelated"}
+    assert remote["todo.apple"]
+    assert [data for method, data in writes if method == "remove_item"] == [
+        {"entity_id": "todo.amazon", "item": alexa_uid},
+    ]
+
+
+@pytest.mark.asyncio
+async def test_unsaved_local_deletion_does_not_delete_in_alexa(linked_lists):
+    restart, _, remote, writes, _ = linked_lists
+    local, sync = await restart(shopping=False)
+    local._list_sync = sync
+    await local.async_create_todo_item(TodoItem(summary="Keep me"))
+    uid = next(iter(local.sync_items()))
+    await sync._async_run(NOW)
+    local._async_save = AsyncMock(side_effect=OSError("Save failed"))
+    with pytest.raises(OSError, match="Save failed"):
+        await local.async_delete_todo_items([uid])
+    await local.async_update()
+    assert uid in local.sync_items()
+    local, sync = await restart(shopping=False)
+    await sync._async_run(NOW)
+    assert uid in local.sync_items()
+    assert remote["todo.amazon"]
+    assert not any(method == "remove_item" for method, _ in writes)
+
+
+@pytest.mark.asyncio
 async def test_new_shopping_list_links_only_the_unambiguous_alexa_destination(linked_lists, monkeypatch):
     restart, _, remote, writes, _ = linked_lists
     local, sync = await restart(shopping=True)

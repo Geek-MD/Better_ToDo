@@ -20,6 +20,7 @@ import logging
 import re
 import unicodedata
 from calendar import monthrange
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
@@ -1202,12 +1203,19 @@ class BetterTodoListEntity(TodoListEntity):
 
     async def async_delete_todo_items(self, uids: list[str]) -> None:
         """Delete tasks by UID."""
-        async with self._calendar_lock:
-            todo_store = self._new_todo_store()
-            for uid in uids:
-                await self.hass.async_add_executor_job(todo_store.delete, uid)
-            await self._async_save()
-        await self.async_update_ha_state(force_refresh=True)
+        deletion = self._list_sync.async_stage_alexa_deletions(uids) if self._list_sync else nullcontext()
+        async with deletion:
+            async with self._calendar_lock:
+                previous = list(self._calendar.todos)
+                todo_store = self._new_todo_store()
+                try:
+                    for uid in uids:
+                        await self.hass.async_add_executor_job(todo_store.delete, uid)
+                    await self._async_save()
+                except Exception:
+                    self._calendar.todos[:] = previous
+                    raise
+            await self.async_update_ha_state(force_refresh=True)
 
     async def async_move_todo_item(
         self, uid: str, previous_uid: str | None = None

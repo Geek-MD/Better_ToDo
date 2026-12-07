@@ -22,7 +22,7 @@ A custom Home Assistant integration that provides a **local, file-based to-do li
 
 It builds on the built-in Local To-do integration. When you complete a recurring task, Better ToDo keeps the finished occurrence in the list and schedules the next one. [Local To-do documentation](https://www.home-assistant.io/integrations/local_todo)
 
-Version **1.5.4** adds automatic two-way sync with a single compatible Alexa Shopping List on new installations, keeps the sync section visible in List settings, and makes it easier to delete tasks and products.
+Version **1.5.5** adds confirmation before deleting, syncs explicit deletions to linked Alexa items, and lets the Alexa To-do List move from a legacy shopping import to task sync.
 
 ---
 
@@ -150,7 +150,7 @@ The built-in **Shopping List** (`todo.shopping_list`) is automatically created o
 
 - Items have a **description** field only — no due date is offered in the UI.
 - All CRUD operations (create, update, delete, reorder) and the `set_task_details` service work the same as on any other list.
-- Use the trash icon in a product row or **Delete** in the product editor to remove it directly. The task editor also offers **Delete**.
+- Use the trash icon in a product row or **Delete** in the product editor to remove it after confirmation. Task rows and the task editor also support confirmed deletion.
 - Shopping items have no recurrence.
 
 ### Import purchases and report completions
@@ -174,9 +174,11 @@ On a new Better ToDo installation, the built-in Shopping List links automaticall
 
 The **Two-way sync** section remains visible when there are no selectable lists. It indicates when a destination is already used elsewhere or does not support adding and editing items.
 
+If the Alexa To-do List was previously set to import into Shopping, selecting it as a task destination stops that import and keeps existing Better ToDo items.
+
 - Open items added in Better ToDo are sent to every selected destination. Pending items brought in from an external list stay linked to that source. Items with the same title remain separate.
 - Titles and completion or reopening sync in both directions. Task notes sync where the destination supports descriptions. Shopping quantities travel in the title, such as `Milk (2)`. A given field changed on both sides between reads uses the Better ToDo value.
-- Deletions, task deadlines, recurrence, assignment, priority, and shopping notes stay on their own side.
+- Explicit deletions in Better ToDo are sent to linked Alexa lists. Failed deletions are retried, including after a restart. Automatic cleanup and deletions made in Alexa stay on their original side, as do task deadlines, recurrence, assignment, priority, and shopping notes.
 - Home Assistant's add action does not return an item ID. For Alexa, Better ToDo sends the final title and compares the IDs before and after creation. If there are multiple possible matches, it leaves the link pending. Other destinations can briefly show a unique `BTD sync …` title while Better ToDo confirms the ID.
 
 With Apple Reminders, select the writable Home Assistant list that the Companion app pairs with Apple Reminders. Use that list as the destination in Better ToDo. A direct Companion pairing with the Better ToDo entity already has its own two-way sync.

@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.5] - 2026-12-07
+
+### Fixed
+
+- Propagate explicit Better ToDo deletions to linked Alexa items and retry failed removals after a restart.
+- Let the Alexa To-do List move from a legacy shopping import to task two-way sync when selected in List settings.
+
+### Added
+
+- Confirm deletions from task and shopping list rows and editors.
+
 ## [1.5.4] - 2026-12-07
 
 ### Added

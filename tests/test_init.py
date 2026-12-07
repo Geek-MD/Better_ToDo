@@ -4,7 +4,7 @@ from __future__ import annotations
 from hashlib import sha256
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import pytest
 
@@ -52,7 +52,7 @@ async def test_async_setup_registers_static_path_and_panel(mock_hass):
     # Panel registered
     mock_register.assert_called_once()
     kwargs = mock_register.call_args.kwargs
-    assert kwargs["webcomponent_name"] == "better-todo-panel-v154"
+    assert kwargs["webcomponent_name"] == "better-todo-panel-v155"
     assert kwargs["frontend_url_path"] == "better-todo"
     assert kwargs["sidebar_title"] == "Better ToDo"
     assert kwargs["js_url"] == static_config.url_path
@@ -235,7 +235,8 @@ def test_two_way_configuration_reserves_each_external_list_for_one_local_list(
     )
     monkeypatch.setattr(er, "async_get", lambda _hass: registry, raising=False)
     current = SimpleNamespace(domain="better_todo", entry_id="home", title="Home", options={})
-    shopping = SimpleNamespace(entry_id="shop", options={shopping_option: [external.id]})
+    reserved = [external.id, "keep-shopping"] if shopping_option == CONF_SHOPPING_SYNC_SOURCES else [external.id]
+    shopping = SimpleNamespace(entry_id="shop", options={shopping_option: reserved})
     mock_hass.config_entries.async_get_entry.return_value = current
     mock_hass.config_entries.async_entries.return_value = [current, shopping]
     mock_hass.states.get.return_value = SimpleNamespace(attributes={
@@ -246,8 +247,19 @@ def test_two_way_configuration_reserves_each_external_list_for_one_local_list(
 
     _async_list_settings(mock_hass, connection, {"id": 1, "entity_id": "todo.home"})
     blocked = connection.send_result.call_args.args[1]["external_lists"][0]
-    assert not blocked["can_link"]
     assert blocked["sync_kind"] == "tasks"
+    if shopping_option == CONF_SHOPPING_SYNC_SOURCES:
+        assert blocked["can_link"]
+        assert blocked["moves_from_shopping"]
+        _async_list_settings(mock_hass, connection, msg)
+        assert mock_hass.config_entries.async_update_entry.call_args_list == [
+            call(shopping, options={CONF_SHOPPING_SYNC_SOURCES: ["keep-shopping"]}),
+            call(current, options={CONF_TASK_SYNC_TARGETS: [external.id]}),
+        ]
+        connection.send_error.assert_not_called()
+        return
+
+    assert not blocked["can_link"]
     assert blocked["link_blocked"] == "in_use"
 
     _async_list_settings(mock_hass, connection, msg)
