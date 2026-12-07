@@ -29,7 +29,7 @@
   function _definePanel() {
     // Keep this release's tags separate from older bundles already registered
     // by Home Assistant in the same browser tab.
-    if (customElements.get("better-todo-panel-v153")) return;
+    if (customElements.get("better-todo-panel-v154")) return;
 
     const LitElement = _getLitElementBase();
     if (!LitElement) return;
@@ -517,6 +517,12 @@
       [draggable="true"] { cursor: grab; }
       .drag-handle:active, [draggable="true"]:active { cursor: grabbing; }
       @media (pointer: coarse) { .drag-handle { min-width: 36px; min-height: 44px; } }
+      .row-actions { display: flex; flex: 0 0 auto; }
+      .row-actions button {
+        font: inherit; border: 0; background: transparent; color: var(--bt-muted);
+        padding: 0; width: 30px; height: 42px; cursor: pointer;
+      }
+      .row-actions button:disabled { cursor: default; }
       .board-heading, .board-actions, .progress-meter { display: flex; align-items: center; gap: 12px; }
       .board-heading { flex-wrap: wrap; justify-content: space-between; margin-block-end: 18px; }
       .board-heading h1 { font-size: clamp(1.8rem, 4vw, 3.2rem); line-height: 1.05; margin: 0; overflow-wrap: anywhere; }
@@ -561,8 +567,11 @@
         cursor: pointer; font-size: 22px;
       }
       .task-check[aria-checked="true"] { color: var(--bt-done); }
+      @media (pointer: coarse) { .row-actions button, .task-check { width: 44px; height: 44px; } }
       .unchecked { width: 17px; height: 17px; border: 2px solid currentColor; border-radius: 50%; }
-      .board-button:focus-visible, .task-check:focus-visible { outline: 2px solid var(--bt-accent); outline-offset: 2px; }
+      .board-button:focus-visible, .task-check:focus-visible, .row-actions button:focus-visible {
+        outline: 2px solid var(--bt-accent); outline-offset: 2px;
+      }
     `;
 
     function _shoppingDescription({ quantity, unit, category, manual = false }) {
@@ -872,6 +881,23 @@
       _close() {
         if (this._saving) return;
         this._open = false;
+      }
+
+      async _remove() {
+        if (this._saving || !this._item?.uid) return;
+        this._saving = true;
+        this._error = "";
+        try {
+          await this.hass.callService("todo", "remove_item", {
+            entity_id: this.entityId, item: this._item.uid,
+          });
+          this._open = false;
+          this.dispatchEvent(new CustomEvent("item-saved"));
+        } catch (err) {
+          this._error = err?.message || this.hass.localize("ui.common.error") || "Could not delete task.";
+        } finally {
+          this._saving = false;
+        }
       }
 
       updated(changedProps) {
@@ -1347,6 +1373,12 @@
               </div>
 
               <div class="dlg-actions">
+                ${!isCreate ? html`
+                  <button type="button" class="btn btn-ghost btn-delete"
+                    @click=${this._remove} ?disabled=${this._saving}>
+                    ${L("ui.common.delete", "Delete")}
+                  </button>
+                ` : ""}
                 <button
                   class="btn btn-ghost"
                   @click=${() => this._close()}
@@ -1535,10 +1567,16 @@
 
           .dlg-actions {
             display: flex;
+            flex-wrap: wrap;
             justify-content: flex-end;
             padding: 8px 20px 16px;
             gap: 8px;
             flex-shrink: 0;
+          }
+
+          .dlg-actions .btn-delete {
+            margin-inline-end: auto;
+            color: var(--bt-overdue, var(--error-color, #b00020));
           }
 
           .btn {
@@ -1571,7 +1609,7 @@
       }
     }
 
-    customElements.define("better-todo-task-dialog-v153", BetterTodoTaskDialog);
+    customElements.define("better-todo-task-dialog-v154", BetterTodoTaskDialog);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoTaskList
@@ -1762,7 +1800,7 @@
       }
 
       _dialog() {
-        return this.shadowRoot?.querySelector("better-todo-task-dialog-v153");
+        return this.shadowRoot?.querySelector("better-todo-task-dialog-v154");
       }
 
       _openCreate() {
@@ -2004,14 +2042,14 @@
               : html`<p role="status">${this._itemsError ? _boardText(this.hass)[9] : loading}</p>`)
             : (this._card || html`<p role="status">${loading}</p>`)}
           ${this._actionError ? html`<p role="alert">${this._actionError}</p>` : ""}
-          <better-todo-task-dialog-v153
+          <better-todo-task-dialog-v154
             .hass=${this.hass}
             .entityId=${this.entityId}
             .supportsAssignment=${own}
             .users=${this._users}
             .usersError=${this._usersError}
             @item-saved=${() => this._fetchItems()}
-          ></better-todo-task-dialog-v153>
+          ></better-todo-task-dialog-v154>
         `;
       }
 
@@ -2053,7 +2091,7 @@
             border-radius: 12px; padding: 4px 3px 4px 1px;
           }
           .task-row.completed { background: var(--bt-neutral); }
-          .task-summary, .row-actions button {
+          .task-summary {
             font: inherit; border: 0; background: transparent; color: inherit; cursor: pointer;
           }
           .task-summary { text-align: start; overflow-wrap: anywhere; padding: 11px 3px 8px; }
@@ -2067,17 +2105,12 @@
           }
           .task-tag.repeat { background: var(--bt-lilac); }
           .task-tag.priority { background: var(--bt-avatar-warm); font-weight: 700; }
-          .row-actions { display: flex; }
-          .row-actions button { padding: 0; width: 30px; height: 42px; color: var(--bt-muted); }
-          .row-actions button:disabled, .task-summary:disabled { cursor: default; }
-          @media (pointer: coarse) {
-            .row-actions button, .task-check { width: 44px; height: 44px; }
-          }
+          .task-summary:disabled { cursor: default; }
         `];
       }
     }
 
-    customElements.define("better-todo-task-list-v153", BetterTodoTaskList);
+    customElements.define("better-todo-task-list-v154", BetterTodoTaskList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoShoppingList
@@ -2186,7 +2219,7 @@
 
       async _toggle(item) {
         const pending = this._pendingItems;
-        if (pending.has(item.uid)) return;
+        if (this._saving || pending.has(item.uid)) return;
         const entityId = this.entityId;
         pending.add(item.uid);
         this._actionError = "";
@@ -2330,6 +2363,27 @@
         await this._updateShoppingItem(item, this._editDraft);
       }
 
+      async _deleteItem(item) {
+        if (this._saving || this._pendingItems.has(item.uid)) return;
+        const entityId = this.entityId;
+        this._saving = true;
+        this._actionError = "";
+        try {
+          await this.hass.callService("todo", "remove_item", { entity_id: entityId, item: item.uid });
+          if (entityId === this.entityId) {
+            if (item.uid === this._editingUid) {
+              this._editingUid = "";
+              this._editDraft = null;
+            }
+            await this._fetchItems();
+          }
+        } catch (err) {
+          if (entityId === this.entityId) this._actionError = err?.message || _boardText(this.hass)[9];
+        } finally {
+          this._saving = false;
+        }
+      }
+
       _moveProductToCategory(uid, category) {
         if (this._saving || this._pendingItems.has(uid) ||
           ["unknown", "unavailable"].includes(this.hass?.states[this.entityId]?.state)) return;
@@ -2343,6 +2397,7 @@
       render() {
         const text = _boardText(this.hass);
         const shoppingText = _shoppingText(this.hass);
+        const remove = this.hass?.localize("ui.common.delete") || "Delete";
         const attributes = this.hass?.states[this.entityId]?.attributes || {};
         const details = attributes.task_details || {};
         const unavailable = ["unknown", "unavailable"].includes(this.hass?.states[this.entityId]?.state);
@@ -2415,8 +2470,8 @@
                   placeholder=${shoppingText.product} required ?disabled=${this._saving}>
                 <small>${_quickTagText(this.hass).shopping}</small>
               </div>
-              <input name="quantity" aria-label=${shoppingText.quantity}
-                placeholder=${shoppingText.quantity} value="1" inputmode="decimal"
+              <input name="quantity" aria-label=${shoppingText.quantity} title=${shoppingText.quantity}
+                value="1" inputmode="decimal"
                 pattern=${_shoppingQuantityPattern} required ?disabled=${this._saving}>
               <button type="submit" class="board-button primary" ?disabled=${this._saving}>
                 ${_icon("plus")} ${shoppingText.add}
@@ -2471,13 +2526,20 @@
                               <option value=${key} ?selected=${key === this._editDraft.category}>${categoryLabel(key)}</option>
                             `)}
                           </select>
-                          <button type="submit" class="board-button primary" ?disabled=${this._saving}>
-                            ${this.hass.localize("ui.common.save") || "Save"}
-                          </button>
-                          <button type="button" class="board-button" ?disabled=${this._saving}
-                            @click=${() => { this._editingUid = ""; this._editDraft = null; }}>
-                            ${this.hass.localize("ui.common.cancel") || "Cancel"}
-                          </button>
+                          <div class="shopping-edit-actions">
+                            <button type="button" class="board-button delete-item"
+                              ?disabled=${unavailable || this._saving || this._pendingItems.has(item.uid)}
+                              @click=${() => this._deleteItem(item)}>
+                              ${this.hass.localize("ui.common.delete") || "Delete"}
+                            </button>
+                            <button type="button" class="board-button" ?disabled=${this._saving}
+                              @click=${() => { this._editingUid = ""; this._editDraft = null; }}>
+                              ${this.hass.localize("ui.common.cancel") || "Cancel"}
+                            </button>
+                            <button type="submit" class="board-button primary" ?disabled=${this._saving}>
+                              ${this.hass.localize("ui.common.save") || "Save"}
+                            </button>
+                          </div>
                         </form>
                       </li>
                     `;
@@ -2487,10 +2549,14 @@
                         .draggable=${!disabled}
                         @dragstart=${(event) => this._drag.start(event, item, disabled)}
                         @dragend=${() => this._drag.reset()}>
-                        ${_taskCheck(item, unavailable || this._pendingItems.has(item.uid), () => this._toggle(item))}
+                        ${_taskCheck(item, disabled, () => this._toggle(item))}
                         <button type="button" class="shop-name" ?disabled=${this._saving}
                           @click=${() => this._editItem(item, detailsForItem)}>${detailsForItem.summary ?? item.summary}${quantity ? html` <small>(${quantity})${unit ? ` ${unit}` : ""}</small>` : ""}</button>
-                        ${this._drag.handleFor(item, disabled)}
+                        <div class="row-actions">
+                          ${this._drag.handleFor(item, disabled)}
+                          <button type="button" aria-label=${remove} title=${remove} ?disabled=${disabled}
+                            @click=${() => this._deleteItem(item)}>${_icon("trash")}</button>
+                        </div>
                       </li>
                     `;
                   })}</ul>
@@ -2532,6 +2598,10 @@
           .editing { padding: 8px; }
           .shopping-edit { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 8px; width: 100%; }
           .shopping-edit > input, .shopping-edit > select, .shopping-amount { grid-column: 1 / -1; }
+          .shopping-edit-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
+          .shopping-edit-actions .delete-item {
+            margin-inline-end: auto; color: var(--bt-overdue, var(--error-color, #b00020));
+          }
           .shopping-amount { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 8px; }
           .shopping-add { display: flex; flex-wrap: wrap; gap: 8px; margin-block-end: 12px; }
           .quick-entry { display: flex; flex: 1 1 240px; flex-direction: column; gap: 4px; }
@@ -2546,6 +2616,10 @@
             border-radius: 10px; background: var(--bt-surface); color: inherit;
             padding: 8px 12px; font: inherit;
           }
+          .shopping-add input[name="quantity"] {
+            flex: none; inline-size: 5rem; max-inline-size: 100%; block-size: 48px;
+            align-self: flex-start; box-sizing: border-box;
+          }
           @media (max-width: 520px) {
             .shopping-edit { grid-template-columns: 1fr; }
           }
@@ -2553,7 +2627,7 @@
       }
     }
 
-    customElements.define("better-todo-shopping-list-v153", BetterTodoShoppingList);
+    customElements.define("better-todo-shopping-list-v154", BetterTodoShoppingList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoPanel
@@ -2940,6 +3014,20 @@
           fr: "Les éléments en attente de Better ToDo sont envoyés à toutes les listes sélectionnées.",
           pt: "Os itens pendentes do Better ToDo são enviados para todas as listas selecionadas.",
         })[language] || "Open Better ToDo items are sent to every selected list.";
+        const [noDestinations, inUse, notWritable] = ({
+          es: ["No hay listas externas compatibles para vincular.",
+            "Ya se usa en otra lista o para importar compras.", "Home Assistant no permite agregar y editar elementos en esta lista."],
+          de: ["Keine kompatiblen externen Listen zum Verknüpfen.",
+            "Wird bereits in einer anderen Liste oder für den Einkaufsimport verwendet.", "Home Assistant kann hier keine Einträge erstellen und bearbeiten."],
+          fr: ["Aucune liste externe compatible à associer.",
+            "Déjà utilisée par une autre liste ou pour l’importation des achats.", "Home Assistant ne permet pas d’ajouter et de modifier des éléments dans cette liste."],
+          pt: ["Não há listas externas compatíveis para vincular.",
+            "Já usada em outra lista ou para importar compras.", "O Home Assistant não permite adicionar e editar itens nesta lista."],
+        })[language] || ["No compatible external lists to link.",
+          "Already used by another list or for shopping import.", "Home Assistant cannot add and edit items in this list."];
+        const destinations = (current?.original?.external_lists || []).filter(
+          (list) => list.can_link || list.link_blocked,
+        );
         return html`
           <dialog class="list-settings" aria-labelledby="better-todo-list-settings-title"
             @cancel=${(event) => {
@@ -2976,24 +3064,27 @@
                     ` : ""}
                     ${current.sharedCleanup ? html`<p class="settings-help">${shared}</p>` : ""}
                   </fieldset>
-                  ${(current.original.external_lists || []).some((list) => list.can_link) ? html`
-                    <fieldset ?disabled=${current.saving}>
-                      <legend>${syncLabel}</legend>
-                      <p class="settings-help">${syncHelp}</p>
-                      ${current.original.external_lists.filter((list) => list.can_link).map((list) => html`
-                        <label class="cleanup-toggle">
-                          <input type="checkbox" .checked=${current.targets.has(list.id)}
-                            @change=${({ target }) => {
-                              const targets = new Set(current.targets);
-                              if (target.checked) targets.add(list.id);
-                              else targets.delete(list.id);
-                              this._listSettings = { ...current, targets };
-                            }}>
+                  <fieldset ?disabled=${current.saving}>
+                    <legend>${syncLabel}</legend>
+                    <p class="settings-help">${syncHelp}</p>
+                    ${destinations.length ? destinations.map((list) => html`
+                      <label class="cleanup-toggle">
+                        <input type="checkbox" .checked=${current.targets.has(list.id)} ?disabled=${!list.can_link}
+                          @change=${({ target }) => {
+                            const targets = new Set(current.targets);
+                            if (target.checked) targets.add(list.id);
+                            else targets.delete(list.id);
+                            this._listSettings = { ...current, targets };
+                          }}>
+                        <span>
                           ${list.name} (${list.entity_id})
-                        </label>
-                      `)}
-                    </fieldset>
-                  ` : ""}
+                          ${list.link_blocked ? html`<small class="settings-help sync-blocked">
+                            ${list.link_blocked === "in_use" ? inUse : notWritable}
+                          </small>` : ""}
+                        </span>
+                      </label>
+                    `) : html`<p class="settings-help">${noDestinations}</p>`}
+                  </fieldset>
                 ` : ""}
                 ${current.error ? html`<p role="alert">${current.error}</p>` : ""}
                 <div class="settings-actions">
@@ -3214,15 +3305,15 @@
             </aside>
             <main class="workspace">
               ${this._selectedEntityId ? isShopping ? html`
-                <better-todo-shopping-list-v153 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-shopping-list-v154 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-shopping-list-v153>
+                </better-todo-shopping-list-v154>
               ` : html`
-                <better-todo-task-list-v153 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-task-list-v154 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-task-list-v153>
+                </better-todo-task-list-v154>
               ` : html`<p>${this.hass?.localize("ui.panel.todo.no_lists") || "No lists found."}</p>`}
             </main>
             ${this._renderListSettings()}
@@ -3423,6 +3514,7 @@
           .cleanup-toggle { display: flex; align-items: center; gap: 8px; padding-block: 6px; }
           .cleanup-toggle input { inline-size: 1.1em; block-size: 1.1em; accent-color: var(--bt-primary); }
           .settings-help { color: var(--bt-muted); font-size: .9rem; }
+          .sync-blocked { display: block; }
           .settings-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 8px; }
           .compact { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
           .compact .sidebar {
@@ -3439,7 +3531,7 @@
       }
     }
 
-    customElements.define("better-todo-panel-v153", BetterTodoPanel);
+    customElements.define("better-todo-panel-v154", BetterTodoPanel);
   }
 
   // ── Registration entry point ────────────────────────────────────────────────

@@ -50,8 +50,11 @@ def _register_ha_stubs() -> None:
         async def async_step_user(self, user_input=None):
             raise NotImplementedError
 
-        def async_create_entry(self, *, title, data):
-            return {"type": "create_entry", "title": title, "data": data}
+        def async_create_entry(self, *, title, data, options=None):
+            return {"type": "create_entry", "title": title, "data": data, "options": options or {}}
+
+        def _async_current_entries(self):
+            return []
 
         def async_show_form(self, *, step_id, data_schema, errors=None):
             return {"type": "form", "step_id": step_id, "errors": errors or {}, "data_schema": data_schema}

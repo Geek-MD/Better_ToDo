@@ -22,7 +22,7 @@ A custom Home Assistant integration that provides a **local, file-based to-do li
 
 It builds on the built-in Local To-do integration. When you complete a recurring task, Better ToDo keeps the finished occurrence in the list and schedules the next one. [Local To-do documentation](https://www.home-assistant.io/integrations/local_todo)
 
-Version **1.5.3** prevents stalled Alexa exports from blocking other items, adds sync diagnostics, and reduces the height of the Shopping List entry field.
+Version **1.5.4** adds automatic two-way sync with a single compatible Alexa Shopping List on new installations, keeps the sync section visible in List settings, and makes it easier to delete tasks and products.
 
 ---
 
@@ -150,6 +150,7 @@ The built-in **Shopping List** (`todo.shopping_list`) is automatically created o
 
 - Items have a **description** field only — no due date is offered in the UI.
 - All CRUD operations (create, update, delete, reorder) and the `set_task_details` service work the same as on any other list.
+- Use the trash icon in a product row or **Delete** in the product editor to remove it directly. The task editor also offers **Delete**.
 - Shopping items have no recurrence.
 
 ### Import purchases and report completions
@@ -168,6 +169,10 @@ Clients that read the Better ToDo Shopping List directly through Home Assistant 
 ### Two-way sync
 
 Select a shopping or task list in Better ToDo, open **List settings**, and select its destinations under **Two-way sync**. Destinations must support creating and updating Home Assistant to-do items, such as the Alexa Devices Shopping List. Each external list can be linked to one Better ToDo list.
+
+On a new Better ToDo installation, the built-in Shopping List links automatically when Home Assistant exposes one compatible Alexa Shopping List. If there are several Alexa Shopping Lists, choose the destination in **List settings**. Existing installations keep their saved sync settings.
+
+The **Two-way sync** section remains visible when there are no selectable lists. It indicates when a destination is already used elsewhere or does not support adding and editing items.
 
 - Open items added in Better ToDo are sent to every selected destination. Pending items brought in from an external list stay linked to that source. Items with the same title remain separate.
 - Titles and completion or reopening sync in both directions. Task notes sync where the destination supports descriptions. Shopping quantities travel in the title, such as `Milk (2)`. A given field changed on both sides between reads uses the Better ToDo value.

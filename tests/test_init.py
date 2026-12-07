@@ -52,7 +52,7 @@ async def test_async_setup_registers_static_path_and_panel(mock_hass):
     # Panel registered
     mock_register.assert_called_once()
     kwargs = mock_register.call_args.kwargs
-    assert kwargs["webcomponent_name"] == "better-todo-panel-v153"
+    assert kwargs["webcomponent_name"] == "better-todo-panel-v154"
     assert kwargs["frontend_url_path"] == "better-todo"
     assert kwargs["sidebar_title"] == "Better ToDo"
     assert kwargs["js_url"] == static_config.url_path
@@ -199,6 +199,7 @@ def test_shopping_sync_configuration_keeps_stable_source_ids(mock_hass, monkeypa
     assert [(item["entity_id"], item["can_sync"]) for item in lists] == [
         ("todo.alexa", True), ("todo.tasks", False),
     ]
+    assert all(item["link_blocked"] == "not_writable" for item in lists)
 
     _async_list_settings(mock_hass, connection, {
         **msg, "settings": {CONF_SHOPPING_SYNC_SOURCES: ["todo.alexa"]},
@@ -213,17 +214,20 @@ def test_shopping_sync_configuration_keeps_stable_source_ids(mock_hass, monkeypa
     assert mock_hass.config_entries.async_update_entry.call_count == 1
 
 
-def test_two_way_configuration_reserves_each_external_list_for_one_local_list(mock_hass, monkeypatch):
+@pytest.mark.parametrize("shopping_option", ["shopping_sync_sources", "shopping_sync_targets"])
+def test_two_way_configuration_reserves_each_external_list_for_one_local_list(
+    mock_hass, monkeypatch, shopping_option,
+):
     from custom_components.better_todo import _async_list_settings, er
-    from custom_components.better_todo.const import CONF_SHOPPING_SYNC_TARGETS, CONF_TASK_SYNC_TARGETS
+    from custom_components.better_todo.const import CONF_TASK_SYNC_TARGETS
     from homeassistant.components.todo import TodoListEntityFeature
 
     task = SimpleNamespace(
         domain="todo", platform="better_todo", unique_id="home", config_entry_id="home", name=None,
     )
     external = SimpleNamespace(
-        id="stable-apple", entity_id="todo.renamed", domain="todo", platform="local_todo",
-        name="Reminders", disabled_by=None,
+        id="stable-alexa", entity_id="todo.renamed", domain="todo", platform="alexa_devices",
+        translation_key="todo", name="Alexa tasks", disabled_by=None,
     )
     registry = SimpleNamespace(
         entities={"todo.home": task, external.entity_id: external},
@@ -231,7 +235,7 @@ def test_two_way_configuration_reserves_each_external_list_for_one_local_list(mo
     )
     monkeypatch.setattr(er, "async_get", lambda _hass: registry, raising=False)
     current = SimpleNamespace(domain="better_todo", entry_id="home", title="Home", options={})
-    shopping = SimpleNamespace(entry_id="shop", options={CONF_SHOPPING_SYNC_TARGETS: [external.id]})
+    shopping = SimpleNamespace(entry_id="shop", options={shopping_option: [external.id]})
     mock_hass.config_entries.async_get_entry.return_value = current
     mock_hass.config_entries.async_entries.return_value = [current, shopping]
     mock_hass.states.get.return_value = SimpleNamespace(attributes={
@@ -239,6 +243,12 @@ def test_two_way_configuration_reserves_each_external_list_for_one_local_list(mo
     })
     connection = MagicMock()
     msg = {"id": 1, "entity_id": "todo.home", "settings": {"sync_targets": [external.id]}}
+
+    _async_list_settings(mock_hass, connection, {"id": 1, "entity_id": "todo.home"})
+    blocked = connection.send_result.call_args.args[1]["external_lists"][0]
+    assert not blocked["can_link"]
+    assert blocked["sync_kind"] == "tasks"
+    assert blocked["link_blocked"] == "in_use"
 
     _async_list_settings(mock_hass, connection, msg)
     assert connection.send_error.call_args.args[1] == "invalid_target"
@@ -249,7 +259,10 @@ def test_two_way_configuration_reserves_each_external_list_for_one_local_list(mo
     mock_hass.config_entries.async_update_entry.assert_called_once_with(
         current, options={CONF_TASK_SYNC_TARGETS: [external.id]},
     )
-    assert connection.send_result.call_args.args[1]["external_lists"][0]["entity_id"] == "todo.renamed"
+    linked = connection.send_result.call_args.args[1]["external_lists"][0]
+    assert linked["entity_id"] == "todo.renamed"
+    assert linked["can_link"]
+    assert linked["link_blocked"] is None
 
 
 @pytest.mark.asyncio

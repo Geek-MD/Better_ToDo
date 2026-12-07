@@ -12,6 +12,7 @@ from homeassistant.core import callback
 from homeassistant.util import slugify
 
 from .const import (
+    CONF_AUTO_LINK_ALEXA_SHOPPING,
     CONF_COMPLETED_CLEANUP_ENABLED,
     CONF_COMPLETED_RETENTION_MONTHS,
     CONF_STORAGE_KEY,
@@ -52,6 +53,7 @@ class BetterTodoConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore[call-arg]
             return self.async_create_entry(
                 title=user_input[CONF_TODO_LIST_NAME],
                 data=user_input,
+                options={} if self._async_current_entries() else {CONF_AUTO_LINK_ALEXA_SHOPPING: True},
             )
 
         return self.async_show_form(

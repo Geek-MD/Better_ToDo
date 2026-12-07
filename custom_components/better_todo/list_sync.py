@@ -14,11 +14,21 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, LIST_SYNC_STORAGE_PATH, SHOPPING_SYNC_STORAGE_PATH
+from .const import (
+    CONF_AUTO_LINK_ALEXA_SHOPPING,
+    CONF_SHOPPING_SYNC_SOURCES,
+    CONF_SHOPPING_SYNC_TARGETS,
+    CONF_TASK_SYNC_TARGETS,
+    DOMAIN,
+    LIST_SYNC_STORAGE_PATH,
+    SHOPPING_SYNC_STORAGE_PATH,
+)
 from .shopping_sync import ShoppingSync
 from .store import BetterTodoListStore
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant, State
 
@@ -59,6 +69,41 @@ class ListSync(ShoppingSync):
     @property
     def _enabled_sources(self) -> list[str]:
         return self._entry.options.get(self._option, [])
+
+    async def _async_run(self, now: datetime) -> None:
+        if self._is_shopping and not self._stopped and self._entry.options.get(
+            CONF_AUTO_LINK_ALEXA_SHOPPING
+        ):
+            self._link_default_alexa_shopping()
+        await super()._async_run(now)
+
+    def _link_default_alexa_shopping(self) -> None:
+        """Persist a single unambiguous destination once Alexa is ready."""
+        options = dict(self._entry.options)
+        if CONF_SHOPPING_SYNC_TARGETS in options or options.get(CONF_SHOPPING_SYNC_SOURCES):
+            return
+        registry = er.async_get(self._hass)
+        candidates = [
+            entity for entity in registry.entities.values()
+            if entity.domain == "todo" and entity.platform == "alexa_devices"
+            and entity.translation_key == "shop" and not entity.disabled_by
+        ]
+        if len(candidates) != 1:
+            return
+        target = candidates[0]
+        state = self._hass.states.get(target.entity_id)
+        if state is None or state.state in ("unknown", "unavailable") or not supports_list_sync(state):
+            return
+        if any(
+            target.id in entry.options.get(key, [])
+            for entry in self._hass.config_entries.async_entries(DOMAIN)
+            for key in (CONF_SHOPPING_SYNC_SOURCES, CONF_SHOPPING_SYNC_TARGETS, CONF_TASK_SYNC_TARGETS)
+        ):
+            return
+        options.pop(CONF_AUTO_LINK_ALEXA_SHOPPING)
+        options[CONF_SHOPPING_SYNC_TARGETS] = [target.id]
+        self._hass.config_entries.async_update_entry(self._entry, options=options)
+        _LOGGER.debug("Automatically linked Alexa shopping destination %s", target.entity_id)
 
     async def async_load(self) -> None:
         if self._links is None:
