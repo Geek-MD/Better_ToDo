@@ -9,6 +9,7 @@ import voluptuous as vol
 
 from homeassistant.auth.permissions.const import POLICY_READ
 from homeassistant.components import panel_custom, websocket_api
+from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
@@ -37,6 +38,8 @@ from .store import BetterTodoListStore
 
 PLATFORMS: list[Platform] = [Platform.TODO]
 _PANEL_BUNDLE = Path(__file__).parent / "frontend" / "better-todo-panel.js"
+_SIDEBAR_ICON_BUNDLE = _PANEL_BUNDLE.with_name("better-todo-icon.js")
+_SIDEBAR_ICON_URL = "/better_todo_static/better-todo-icon.js"
 
 CONFIG_SCHEMA = vol.Schema({}, extra=vol.ALLOW_EXTRA)  # required by hassfest when async_setup is defined
 
@@ -251,9 +254,9 @@ def _async_list_settings(
             "integration": item.platform,
             "sync_kind": "tasks" if item.id in task_targets else kind,
             "enabled": item.id in enabled,
-            "can_sync": item.id not in targets and (item.id in enabled or (
+            "can_sync": item.id in enabled or (
                 item.id not in reserved_ids and kind != "tasks" and supports_shopping_sync(state)
-            )),
+            ),
             "bidirectional": item.id in targets,
             "can_link": item.id in targets or (kind != other_kind and link_blocked is None),
             "link_blocked": link_blocked,
@@ -273,18 +276,18 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     websocket_api.async_register_command(hass, _async_assignees)
     websocket_api.async_register_command(hass, _async_list_settings)
     await hass.http.async_register_static_paths(
-        [StaticPathConfig(
-            url_path=js_url,
-            path=str(_PANEL_BUNDLE),
-            cache_headers=False,
-        )]
+        [
+            StaticPathConfig(url_path=js_url, path=str(_PANEL_BUNDLE), cache_headers=False),
+            StaticPathConfig(url_path=_SIDEBAR_ICON_URL, path=str(_SIDEBAR_ICON_BUNDLE), cache_headers=False),
+        ]
     )
+    add_extra_js_url(hass, _SIDEBAR_ICON_URL)
     await panel_custom.async_register_panel(
         hass,
         frontend_url_path="better-todo",
-        webcomponent_name="better-todo-panel-v155",
+        webcomponent_name="better-todo-panel-v156",
         sidebar_title="Better ToDo",
-        sidebar_icon="mdi:check-circle-outline",
+        sidebar_icon="better-todo:logo",
         require_admin=False,
         config={},
         js_url=js_url,
