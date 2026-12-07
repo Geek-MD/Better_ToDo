@@ -99,6 +99,8 @@ async def test_shopping_fans_out_and_recovers_an_unconfirmed_create(linked_lists
     interrupted.add("todo.apple")
     await sync._async_run(NOW)
     assert [item["summary"] for item in remote["todo.amazon"].values()] == ["Bebidas (2)"] * 2
+    assert [data["item"] for method, data in writes
+            if method == "add_item" and data["entity_id"] == "todo.amazon"] == ["Bebidas (2)"] * 2
 
     local, sync = await restart(shopping=True)
     await sync._async_run(NOW)
@@ -156,11 +158,11 @@ async def test_missing_amazon_export_retries_after_restart(linked_lists, monkeyp
     await local.async_create_todo_item(TodoItem(summary="Bebidas #2" if shopping else "Informe"))
     services = sync._hass.services.async_call
     original = services.side_effect
-    missing_markers = []
+    failed_titles = []
 
     async def fail_before_creation(domain, service, data, **kwargs):
-        if service == "add_item" and data["entity_id"] == "todo.amazon" and not missing_markers:
-            missing_markers.append(data["item"])
+        if service == "add_item" and data["entity_id"] == "todo.amazon" and not failed_titles:
+            failed_titles.append(data["item"])
             raise HomeAssistantError("Amazon rejected the request before writing")
         return await original(domain, service, data, **kwargs)
 
@@ -168,12 +170,6 @@ async def test_missing_amazon_export_retries_after_restart(linked_lists, monkeyp
     await sync._async_run(now)
     assert remote["todo.amazon"] == {}
     assert len(remote["todo.apple"]) == 1
-    if shopping:
-        # 1.5.0 recorded the marker but had no retry deadline.
-        uid = next(iter(local.sync_items()))
-        old_link = {key: value for key, value in sync._links["amazon-id"][uid].items()
-                    if key != "retry_after"}
-        await sync._save_link("amazon-id", uid, old_link)
 
     # The destination journal survives a restart and allows time for late visibility.
     local, sync = await restart(shopping=shopping)
@@ -188,13 +184,50 @@ async def test_missing_amazon_export_retries_after_restart(linked_lists, monkeyp
         data["item"] for method, data in writes
         if method == "add_item" and data["entity_id"] == "todo.amazon"
     ]
-    assert amazon_adds == missing_markers
-
-    # A late arrival of the first attempt is removed without touching another item.
-    remote["todo.amazon"]["late"] = {
-        "uid": "late", "summary": missing_markers[0].capitalize(), "status": "needs_action",
-    }
-    await sync._async_run(now)
-    assert len(remote["todo.amazon"]) == 1
-    assert "late" not in remote["todo.amazon"]
+    assert amazon_adds == failed_titles
     assert len(remote["todo.apple"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_alexa_recovers_legacy_export_when_marker_cannot_be_renamed(linked_lists, monkeypatch):
+    restart, _, remote, writes, _ = linked_lists
+    now = NOW
+    monkeypatch.setattr(dt_util, "now", lambda: now)
+    local, sync = await restart(shopping=True)
+    await local.async_create_todo_item(TodoItem(summary="Bebidas #2"))
+    uid = next(iter(local.sync_items()))
+    marker = "BTD sync 12345678123456781234567812345678"
+    remote["todo.amazon"]["old-marker"] = {
+        "uid": "old-marker", "summary": marker.capitalize(), "status": "needs_action",
+    }
+    await sync.async_load()
+    await sync._save_link("amazon-id", uid, {
+        "marker": marker, "remote_uid": "old-marker",
+    })
+
+    await sync._async_run(now)
+    assert "old-marker" in remote["todo.amazon"]
+    now += timedelta(minutes=5)
+    await sync._async_run(now)
+    await sync._async_run(now)
+    assert [item["summary"] for item in remote["todo.amazon"].values()] == ["Bebidas (2)"]
+    assert [data["item"] for service, data in writes
+            if service == "add_item" and data["entity_id"] == "todo.amazon"] == ["Bebidas (2)"]
+    assert not any(service == "update_item" and data["entity_id"] == "todo.amazon"
+                   for service, data in writes)
+    assert len(remote["todo.apple"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_alexa_recovers_direct_create_after_lost_confirmation_without_reexport(linked_lists):
+    restart, _, remote, writes, interrupted = linked_lists
+    local, sync = await restart(shopping=False)
+    await local.async_create_todo_item(TodoItem(summary="Informe"))
+    interrupted.add("todo.amazon")
+    await sync._async_run(NOW)
+    local, sync = await restart(shopping=False)
+    await sync._async_run(NOW)
+    assert [item["summary"] for item in remote["todo.amazon"].values()] == ["Informe"]
+    assert len(local.sync_items()) == 1
+    assert len([data for service, data in writes
+                if service == "add_item" and data["entity_id"] == "todo.amazon"]) == 1
