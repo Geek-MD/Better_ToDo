@@ -155,7 +155,7 @@ The built-in **Shopping List** (`todo.shopping_list`) is automatically created o
 
 ### Purchase suggestions
 
-Better ToDo looks at the last three distinct days you marked a product as purchased. If the two gaps are similar, the product appears under **Suggestions** below the Shopping List progress when its next purchase is due. For example, buying milk on three successive Wednesdays makes it eligible for a suggestion the following Wednesday. Products already pending are skipped.
+Better ToDo looks at the last three distinct days you marked a product as purchased. It can learn patterns such as every few days, every other week, or every month. If it finds a repeating interval, the product appears under **Suggestions** below the Shopping List progress when its next purchase is due. Monthly patterns can follow the same date or the last day of each month. Products already pending are skipped.
 
 Select the checkbox to add the product with its last quantity and unit. It goes to the usual category as a pending purchase and can then sync to linked lists. Select **×** to dismiss it until a new purchase is recorded. Suggestions and up to a year of purchase history stay in Better ToDo, separate from completed-item cleanup and from task lists.
 

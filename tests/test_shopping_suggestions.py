@@ -3,8 +3,20 @@ from datetime import date
 
 import pytest
 
-from custom_components.better_todo.shopping_suggestions import Purchase, PurchaseHistory
+from custom_components.better_todo.shopping_suggestions import Purchase, PurchaseHistory, _next_purchase_day
 from custom_components.better_todo.store import BetterTodoListStore
+
+
+@pytest.mark.parametrize(("purchases", "expected"), [
+    (("2026-12-03", "2026-12-06", "2026-12-09"), "2026-12-12"),
+    (("2026-11-11", "2026-11-25", "2026-12-09"), "2026-12-23"),
+    (("2026-09-14", "2026-10-14", "2026-11-14"), "2026-12-14"),
+    (("2026-01-31", "2026-02-28", "2026-03-31"), "2026-04-30"),
+    (("2026-02-28", "2026-03-31", "2026-04-30"), "2026-05-31"),
+    (("2026-07-20", "2026-09-20", "2026-11-20"), "2027-01-20"),
+])
+def test_purchase_patterns_support_days_weeks_and_calendar_months(purchases, expected):
+    assert _next_purchase_day(*(date.fromisoformat(day) for day in purchases)) == date.fromisoformat(expected)
 
 
 @pytest.mark.asyncio

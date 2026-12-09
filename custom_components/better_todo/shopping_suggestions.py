@@ -1,6 +1,7 @@
 """Learn purchase intervals from completed shopping items."""
 from __future__ import annotations
 
+from calendar import monthrange
 from collections import defaultdict
 from datetime import date, timedelta
 import json
@@ -17,6 +18,28 @@ class Purchase(TypedDict):
     day: str
     quantity: str | None
     unit: str | None
+
+
+def _next_purchase_day(first: date, second: date, last: date) -> date | None:
+    """Project a calendar-month pattern, or a regular interval in days."""
+    dates = (first, second, last)
+    start, middle, end = (day.year * 12 + day.month - 1 for day in dates)
+    months = end - middle
+    if months > 0 and middle - start == months:
+        month_ends = [monthrange(day.year, day.month)[1] for day in dates]
+        anchor = max(day.day for day in dates)
+        if all(day.day == limit for day, limit in zip(dates, month_ends, strict=True)):
+            anchor = 31
+        if all(day.day == min(anchor, limit) for day, limit in zip(dates, month_ends, strict=True)):
+            year, month_index = divmod(end + months, 12)
+            month = month_index + 1
+            return date(year, month, min(anchor, monthrange(year, month)[1]))
+
+    a, b = (second - first).days, (last - second).days
+    interval = round((a + b) / 2)
+    if interval < 1 or abs(a - b) > max(1, interval / 4):
+        return None
+    return last + timedelta(days=interval)
 
 
 class PurchaseHistory:
@@ -60,12 +83,8 @@ class PurchaseHistory:
             if key in pending or len(days) < 3:
                 continue
             first, second, last = sorted(days)[-3:]
-            a, b = (second - first).days, (last - second).days
-            interval = round((a + b) / 2)
-            if interval < 1 or abs(a - b) > max(1, interval / 4):
-                continue
-            next_purchase = last + timedelta(days=interval)
-            if next_purchase <= today and dismissed.get(key, "") < last.isoformat():
+            next_purchase = _next_purchase_day(first, second, last)
+            if next_purchase is not None and next_purchase <= today and dismissed.get(key, "") < last.isoformat():
                 due.append((next_purchase, days[last]))
         due.sort(key=lambda result: (result[0], result[1]["key"]))
         self.suggestions = {
