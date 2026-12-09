@@ -189,12 +189,14 @@
     const _shoppingText = (hass) =>
       _shoppingTranslations[hass?.locale?.language?.split("-")[0]] || _shoppingTranslations.en;
     const _suggestionLabels = {
-      en: ["Suggestions", "Add to the shopping list", "Dismiss suggestion"],
-      es: ["Sugerencias", "Añadir a la lista de la compra", "Descartar sugerencia"],
-      de: ["Vorschläge", "Zur Einkaufsliste hinzufügen", "Vorschlag verwerfen"],
-      fr: ["Suggestions", "Ajouter à la liste de courses", "Ignorer la suggestion"],
-      pt: ["Sugestões", "Adicionar à lista de compras", "Dispensar sugestão"],
+      en: ["Suggestions", "Add to the shopping list", "Dismiss suggestion", "Dismiss for this purchase cycle only.", "Dismiss"],
+      es: ["Sugerencias", "Añadir a la lista de la compra", "Descartar sugerencia", "Se descartará solo para este ciclo de compra.", "Descartar"],
+      de: ["Vorschläge", "Zur Einkaufsliste hinzufügen", "Vorschlag verwerfen", "Nur für diesen Einkaufszyklus verwerfen.", "Verwerfen"],
+      fr: ["Suggestions", "Ajouter à la liste de courses", "Ignorer la suggestion", "Ignorer uniquement pour ce cycle d’achat.", "Ignorer"],
+      pt: ["Sugestões", "Adicionar à lista de compras", "Dispensar sugestão", "Dispensar apenas neste ciclo de compras.", "Dispensar"],
     };
+    const _shoppingSuggestionText = (hass) =>
+      _suggestionLabels[hass?.locale?.language?.split("-")[0]] || _suggestionLabels.en;
     const _shoppingUnits = ["u", "g", "kg", "mL", "L", "oz", "lb", "cm", "m"];
     const _shoppingQuantityPattern = String.raw`[0-9]+(?:[.,][0-9]+|\s*\/\s*[0-9]+)?`;
 
@@ -2136,6 +2138,7 @@
           _itemsError: { state: true },
           _adding: { state: true },
           _editingCategories: { state: true },
+          _suggestionToDismiss: { state: true },
           _saving: { state: true },
           _editingUid: { state: true },
           _editDraft: { state: true },
@@ -2210,6 +2213,7 @@
           this._actionError = "";
           this._adding = false;
           this._editingCategories = false;
+          this._closeSuggestionDismissal();
           this._editingUid = "";
           this._editDraft = null;
           this._drag.reset();
@@ -2420,27 +2424,67 @@
         }
       }
 
+      async _openSuggestionDismissal(suggestion) {
+        if (this._saving || this._suggestionToDismiss) return;
+        this._suggestionToDismiss = suggestion;
+        await this.updateComplete;
+        if (this._suggestionToDismiss === suggestion) {
+          this.shadowRoot.querySelector(".suggestion-dismissal").showModal();
+        }
+      }
+
+      _closeSuggestionDismissal() {
+        this.shadowRoot?.querySelector(".suggestion-dismissal")?.close();
+        this._suggestionToDismiss = null;
+      }
+
+      _confirmSuggestionDismissal(event) {
+        event.preventDefault();
+        const suggestion = this._suggestionToDismiss;
+        this._closeSuggestionDismissal();
+        if (suggestion) return this._resolveSuggestion(suggestion, false);
+      }
+
+      _renderSuggestionDismissal() {
+        const [, , title, detail, dismiss] = _shoppingSuggestionText(this.hass);
+        return html`
+          <dialog class="suggestion-dismissal" aria-labelledby="suggestion-dismissal-title"
+            aria-describedby="suggestion-dismissal-detail" @close=${({ currentTarget }) => {
+              if (!currentTarget.open) this._suggestionToDismiss = null;
+            }}>
+            <form @submit=${this._confirmSuggestionDismissal}>
+              <h2 id="suggestion-dismissal-title">${title}</h2>
+              <p id="suggestion-dismissal-detail"><strong>${this._suggestionToDismiss?.summary}</strong><br>${detail}</p>
+              <div class="dismissal-actions">
+                <button type="button" class="board-button" @click=${this._closeSuggestionDismissal}>
+                  ${this.hass?.localize("ui.common.cancel") || "Cancel"}
+                </button>
+                <button type="submit" class="board-button primary">${dismiss}</button>
+              </div>
+            </form>
+          </dialog>
+        `;
+      }
+
       _renderSuggestions(suggestions, disabled) {
         if (!suggestions?.length) return "";
-        const language = this.hass?.locale?.language?.split("-")[0];
-        const [title, accept, dismiss] = _suggestionLabels[language] || _suggestionLabels.en;
+        const [title, accept, dismiss] = _shoppingSuggestionText(this.hass);
         return html`
           <section class="shopping-category shopping-suggestions" aria-label=${title}>
             <h2>${title}</h2>
             <ul>${suggestions.map((suggestion) => html`
               <li>
-                <button type="button" class="task-check" role="checkbox" aria-checked="false"
-                  aria-label=${`${accept}: ${suggestion.summary}`} title=${accept}
-                  ?disabled=${disabled} @click=${() => this._resolveSuggestion(suggestion, true)}>
-                  <span class="unchecked"></span>
-                </button>
                 <span class="shop-name suggestion-name">
                   ${suggestion.summary}
                   ${suggestion.quantity ? html`<small>(${suggestion.quantity}${suggestion.unit ? ` ${suggestion.unit}` : ""})</small>` : ""}
                 </span>
                 <div class="row-actions">
+                  <button type="button" class="suggestion-accept" aria-label=${`${accept}: ${suggestion.summary}`}
+                    title=${accept} ?disabled=${disabled} @click=${() => this._resolveSuggestion(suggestion, true)}>
+                    ${_icon("circleCheck")}
+                  </button>
                   <button type="button" aria-label=${`${dismiss}: ${suggestion.summary}`} title=${dismiss}
-                    ?disabled=${disabled} @click=${() => this._resolveSuggestion(suggestion, false)}>
+                    ?disabled=${disabled} @click=${() => this._openSuggestionDismissal(suggestion)}>
                     ${_icon("xmark")}
                   </button>
                 </div>
@@ -2540,6 +2584,7 @@
           ` : ""}
           ${!this._loading && !this._itemsError ? _boardProgress(this.hass, this.entityId, this._items) : ""}
           ${this._renderSuggestions(attributes.shopping_suggestions, unavailable || this._saving)}
+          ${this._renderSuggestionDismissal()}
           ${this._loading || this._itemsError || !categories.length ? html`
             <p role="status">${this._loading ? this.hass?.localize("ui.common.loading") || "Loading…"
               : this._itemsError ? text[9] : text[7]}</p>` : ""}
@@ -2651,6 +2696,16 @@
           li { display: flex; align-items: center; gap: 6px; padding: 4px; background: var(--bt-surface); border-radius: 10px; border: 1px solid var(--bt-border); }
           .shop-name { flex: 1; min-width: 0; overflow-wrap: anywhere; border: 0; padding: 6px 2px; background: transparent; color: inherit; text-align: start; font: inherit; cursor: pointer; }
           .suggestion-name { cursor: inherit; }
+          .row-actions .suggestion-accept { color: var(--bt-done); }
+          .suggestion-dismissal {
+            box-sizing: border-box; inline-size: min(380px, calc(100% - 32px)); padding: 20px;
+            color: var(--bt-ink); background: var(--bt-surface);
+            border: 1px solid var(--bt-border); border-radius: 16px;
+          }
+          .suggestion-dismissal::backdrop { background: #0004; }
+          .suggestion-dismissal h2 { margin: 0; font-size: 1.15rem; }
+          .suggestion-dismissal p { overflow-wrap: anywhere; }
+          .dismissal-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
           li small { color: var(--bt-muted); }
           .completed { background: var(--bt-neutral); }
           .completed .shop-name, .completed small { color: var(--bt-muted); text-decoration: line-through; }

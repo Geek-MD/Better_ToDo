@@ -157,7 +157,7 @@ The built-in **Shopping List** (`todo.shopping_list`) is automatically created o
 
 Better ToDo looks at the last three distinct days you marked a product as purchased. It can learn patterns such as every few days, every other week, or every month. If it finds a repeating interval, the product appears under **Suggestions** below the Shopping List progress when its next purchase is due. Monthly patterns can follow the same date or the last day of each month. Products already pending are skipped.
 
-Select the checkbox to add the product with its last quantity and unit. It goes to the usual category as a pending purchase and can then sync to linked lists. Select **×** to dismiss it until a new purchase is recorded. Suggestions and up to a year of purchase history stay in Better ToDo, separate from completed-item cleanup and from task lists.
+Select **✓** to add the product with its last quantity and unit. It goes to the usual category as a pending purchase and can then sync to linked lists. Select **×** and confirm to dismiss it for the current purchase cycle. It can be suggested again after a new purchase is recorded. Suggestions and up to a year of purchase history stay in Better ToDo, separate from completed-item cleanup and from task lists.
 
 ### Import purchases and report completions
 

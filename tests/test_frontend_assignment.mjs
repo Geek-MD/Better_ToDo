@@ -97,9 +97,23 @@ test("suggestions appear below shopping progress and use separate actions", asyn
   list._loading = false;
   const content = renderContent(list.render());
   assert.match(content, /class="board-progress"[\s\S]*Sugerencias[\s\S]*Naranja/);
-  assert.match(content, /role="checkbox"[^>]*Añadir a la lista de la compra: Leche/);
-  assert.match(content, /Descartar sugerencia: Leche/);
-  await list._resolveSuggestion(suggestion, false);
+  assert.match(content, /Leche[\s\S]*class="suggestion-accept"[^>]*Añadir a la lista de la compra: Leche[\s\S]*Descartar sugerencia: Leche/);
+  assert.doesNotMatch(content.split('class="suggestion-dismissal"')[0].split("Sugerencias")[1], /role="checkbox"/);
+  let dialogOpen = false;
+  list.shadowRoot = { querySelector: () => ({
+    showModal() { dialogOpen = true; },
+    close() { dialogOpen = false; },
+  }) };
+  await list._openSuggestionDismissal(suggestion);
+  assert.equal(dialogOpen, true);
+  assert.match(renderContent(list._renderSuggestionDismissal()), /Leche[\s\S]*solo para este ciclo/);
+  assert.deepEqual(calls, []);
+  list._closeSuggestionDismissal();
+  assert.equal(dialogOpen, false);
+  assert.deepEqual(calls, []);
+  await list._openSuggestionDismissal(suggestion);
+  await list._confirmSuggestionDismissal({ preventDefault() {} });
+  assert.equal(dialogOpen, false);
   await list._resolveSuggestion(suggestion, true);
   for (const [index, accept] of [false, true].entries()) {
     assert.deepEqual(calls[index], ["better_todo", "resolve_shopping_suggestion", {
