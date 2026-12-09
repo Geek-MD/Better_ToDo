@@ -20,6 +20,7 @@ DEFAULT_SHOPPING_LIST_NAME = "Shopping List"
 DEFAULT_SHOPPING_LIST_KEY = "default_shopping_list"
 DATA_DEFAULT_LIST_ADDED = "default_list_added"
 SHOPPING_SYNC_STORAGE_PATH = ".storage/better_todo.shopping_sync.json"
+SHOPPING_HISTORY_STORAGE_PATH = ".storage/better_todo.shopping_history.json"
 LIST_SYNC_STORAGE_PATH = ".storage/better_todo.sync.{key}.json"
 
 # Stable category identifiers used by the built-in Shopping List. The frontend

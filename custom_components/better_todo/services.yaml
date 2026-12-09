@@ -1,3 +1,18 @@
+resolve_shopping_suggestion:
+  target:
+    entity:
+      integration: better_todo
+      domain: todo
+  fields:
+    suggestion_id:
+      required: true
+      selector:
+        text:
+    accept:
+      required: true
+      selector:
+        boolean:
+
 add_shopping_category:
   target:
     entity:

@@ -47,6 +47,14 @@
     }
   },
   "services": {
+    "resolve_shopping_suggestion": {
+      "name": "Einkaufsvorschlag bearbeiten",
+      "description": "Fügt einen vorgeschlagenen Artikel zur Einkaufsliste hinzu oder verwirft ihn.",
+      "fields": {
+        "suggestion_id": {"name": "Vorschlags-ID"},
+        "accept": {"name": "Zur Einkaufsliste hinzufügen"}
+      }
+    },
     "rename_shopping_category": {
       "name": "Einkaufskategorie umbenennen",
       "description": "Ändert den Namen einer Kategorie in der Einkaufsliste.",
