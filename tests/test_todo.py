@@ -24,6 +24,8 @@ from custom_components.better_todo.const import (
     CONF_SHOPPING_CUSTOM_CATEGORIES,
     CONF_STORAGE_KEY,
 )
+from custom_components.better_todo.shopping_suggestions import PurchaseHistory
+from custom_components.better_todo.store import BetterTodoListStore
 from custom_components.better_todo.todo import (
     BetterTodoListEntity,
     ShoppingListTodoListEntity,
@@ -78,6 +80,61 @@ def _make_shopping_entity(
     )
     entity.hass = mock_hass
     return entity
+
+
+@pytest.mark.asyncio
+async def test_shopping_suggestions_survive_cleanup_and_become_real_items_only_on_acceptance(
+    tmp_path, mock_hass, monkeypatch,
+):
+    from custom_components.better_todo import todo as todo_module
+    now = datetime.datetime(2026, 12, 9, 12, tzinfo=datetime.UTC)
+    monkeypatch.setattr(todo_module.dt_util, "now", lambda: now)
+    calendar_store = BetterTodoListStore(mock_hass, tmp_path / "shopping.ics")
+
+    async def restart(*, learn=True):
+        calendar = IcsCalendarStream.calendar_from_ics(await calendar_store.async_load() or _EMPTY_ICS)
+        entity = ShoppingListTodoListEntity(
+            calendar_store, calendar, "Shopping", "shopping",
+            purchase_history=(
+                PurchaseHistory(BetterTodoListStore(mock_hass, tmp_path / "history.json")) if learn else None
+            ),
+        )
+        entity.hass = mock_hass
+        return entity
+
+    entity = await restart(learn=False)
+    for product in ("Leche", "Huevos"):
+        for weeks_ago in (9, 6, 3):
+            bought = _ha_item_to_ical(TodoItem(
+                summary=product, description="[quantity:2] [unit:u]",
+            ))
+            bought.status = todo_module.TodoStatus.COMPLETED
+            bought.completed = now - datetime.timedelta(weeks=weeks_ago)
+            await entity._async_add_ical_todo(bought)
+
+    entity = await restart()
+    await entity.async_added_to_hass()
+    assert len(entity.sync_items()) == 2  # Startup cleanup removes the four older purchases.
+    suggestions = {entry["summary"]: entry for entry in entity.extra_state_attributes["shopping_suggestions"]}
+    assert set(suggestions) == {"Leche", "Huevos"}
+    assert not set(entry["id"] for entry in suggestions.values()) & entity.sync_items().keys()
+    await entity._async_resolve_shopping_suggestion(suggestions["Huevos"]["id"], False)
+
+    entity = await restart()
+    await entity.async_update()
+    assert [entry["summary"] for entry in entity.extra_state_attributes["shopping_suggestions"]] == ["Leche"]
+    await entity._async_resolve_shopping_suggestion(suggestions["Leche"]["id"], True)
+    assert entity.extra_state_attributes["shopping_suggestions"] == []
+    [added] = [item for item in entity.sync_items().values() if item.status == TodoItemStatus.NEEDS_ACTION]
+    assert added.summary == "Leche (2)"
+    assert entity.extra_state_attributes["task_details"][added.uid]["category"] == "dairy_eggs"
+    with pytest.raises(ServiceValidationError, match="no longer available"):
+        await entity._async_resolve_shopping_suggestion(suggestions["Leche"]["id"], True)
+
+    tasks = _make_entity(tmp_path, mock_hass)
+    assert "shopping_suggestions" not in tasks.extra_state_attributes
+    with pytest.raises(ServiceValidationError, match="only available"):
+        await tasks._async_resolve_shopping_suggestion(suggestions["Leche"]["id"], True)
 
 
 # ---------------------------------------------------------------------------

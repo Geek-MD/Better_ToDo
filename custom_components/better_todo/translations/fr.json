@@ -47,6 +47,14 @@
     }
   },
   "services": {
+    "resolve_shopping_suggestion": {
+      "name": "Traiter une suggestion d’achat",
+      "description": "Ajoute un produit suggéré à la liste de courses ou ignore la suggestion.",
+      "fields": {
+        "suggestion_id": {"name": "Identifiant de la suggestion"},
+        "accept": {"name": "Ajouter à la liste de courses"}
+      }
+    },
     "rename_shopping_category": {
       "name": "Renommer une catégorie de courses",
       "description": "Modifie le nom d’une catégorie de la liste de courses.",

@@ -47,6 +47,14 @@
     }
   },
   "services": {
+    "resolve_shopping_suggestion": {
+      "name": "Resolver sugerencia de compra",
+      "description": "Añade un producto sugerido a la lista de la compra o descártalo.",
+      "fields": {
+        "suggestion_id": {"name": "ID de la sugerencia"},
+        "accept": {"name": "Añadir a la lista de la compra"}
+      }
+    },
     "rename_shopping_category": {
       "name": "Renombrar categoría de compras",
       "description": "Cambia el nombre de una categoría de la lista de compras.",

@@ -87,9 +87,11 @@ from .const import (
     SERVICE_SET_TASK_PRIORITY,
     SERVICE_SET_TASK_RECURRENCE,
     SHOPPING_CATEGORIES,
+    SHOPPING_HISTORY_STORAGE_PATH,
     STORAGE_PATH,
 )
 from .list_sync import ListSync
+from .shopping_suggestions import Purchase, PurchaseHistory
 from .shopping_sync import ShoppingSync
 from .store import BetterTodoListStore
 
@@ -740,6 +742,9 @@ async def async_setup_entry(
                 name=DEFAULT_SHOPPING_LIST_NAME,
                 unique_id=f"{config_entry.domain}_{DEFAULT_SHOPPING_LIST_KEY}",
                 config_entry=config_entry,
+                purchase_history=PurchaseHistory(BetterTodoListStore(
+                    hass, Path(hass.config.path(SHOPPING_HISTORY_STORAGE_PATH)),
+                )),
             )
         )
         domain_data[DATA_DEFAULT_LIST_ADDED] = True
@@ -786,6 +791,11 @@ async def async_setup_entry(
         "rename_shopping_category",
         {vol.Required("category"): cv.string, vol.Required("name"): cv.string},
         "_async_rename_shopping_category",
+    )
+    platform.async_register_entity_service(
+        "resolve_shopping_suggestion",
+        {vol.Required("suggestion_id"): cv.string, vol.Required("accept"): bool},
+        "_async_resolve_shopping_suggestion",
     )
     platform.async_register_entity_service(
         "set_task_assignee",
@@ -1110,17 +1120,25 @@ class BetterTodoListEntity(TodoListEntity):
         async with self._calendar_lock:
             if if_missing and self._find_ical_todo(todo.uid) is not None:
                 return
-            todo_store = self._new_todo_store()
-            previous_todos = self._calendar.todos.copy()
-            previous_timezones = self._calendar.timezones.copy()
-            try:
-                await self.hass.async_add_executor_job(todo_store.add, todo)
-                await self._async_save()
-            except Exception:
-                self._calendar.todos[:] = previous_todos
-                self._calendar.timezones[:] = previous_timezones
-                raise
+            await self._async_insert_ical_todo(todo)
         await self.async_update_ha_state(force_refresh=True)
+
+    async def _async_insert_ical_todo(self, todo: Todo) -> None:
+        """Insert a new item with the calendar lock already held."""
+        todo_store = self._new_todo_store()
+        previous_todos = self._calendar.todos.copy()
+        previous_timezones = self._calendar.timezones.copy()
+        try:
+            await self.hass.async_add_executor_job(todo_store.add, todo)
+            await self._async_save()
+        except Exception:
+            self._calendar.todos[:] = previous_todos
+            self._calendar.timezones[:] = previous_timezones
+            raise
+
+    async def _async_resolve_shopping_suggestion(self, suggestion_id: str, accept: bool) -> None:
+        """Reject suggestion actions on task lists."""
+        raise ServiceValidationError("Suggestions are only available on the Shopping List")
 
     async def async_update_todo_item(self, item: TodoItem) -> None:
         """Update a task and retain completed occurrences when a series advances."""
@@ -1520,12 +1538,15 @@ class ShoppingListTodoListEntity(BetterTodoListEntity):
         name: str,
         unique_id: str,
         config_entry: ConfigEntry | None = None,
+        *,
+        purchase_history: PurchaseHistory | None = None,
     ) -> None:
         """Initialize the Shopping List entity with a translated name."""
         super().__init__(store, calendar, name, unique_id, config_entry)
         # Let HA resolve the friendly name from translations instead of using
         # the hard-coded DEFAULT_SHOPPING_LIST_NAME constant.
         self._attr_name = None
+        self._purchase_history = purchase_history
 
         options = config_entry.options if config_entry is not None else {}
         self._shopping_sync: ShoppingSync | None = None
@@ -1640,6 +1661,72 @@ class ShoppingListTodoListEntity(BetterTodoListEntity):
         quantity, _ = _shopping_quantity_parts(quantity, unit)
         return (f"{summary} ({quantity})" if quantity else summary), None
 
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Expose suggestions to the panel without making them to-do items."""
+        attrs = super().extra_state_attributes
+        if self._purchase_history is not None:
+            attrs["shopping_suggestions"] = [
+                {"id": suggestion_id, "summary": purchase["summary"],
+                 "quantity": purchase["quantity"], "unit": purchase["unit"]}
+                for suggestion_id, purchase in self._purchase_history.suggestions.items()
+            ]
+        return attrs
+
+    async def _async_refresh_purchase_history(self) -> None:
+        """Refresh suggestions while holding the calendar lock."""
+        if self._purchase_history is None:
+            return
+        zone = dt_util.get_default_time_zone()
+        completed: dict[str, Purchase] = {}
+        reopened: set[str] = set()
+        pending: set[str] = set()
+        for todo in self._calendar.todos:
+            summary = todo.summary or ""
+            key = _normalize_product_name(summary) or summary.strip().casefold()
+            if todo.status != TodoStatus.COMPLETED:
+                pending.add(key)
+                reopened.add(todo.uid)
+            elif todo.completed and key:
+                quantity, unit, _, _, _ = _decode_description_structured(todo.description)
+                quantity, unit = _shopping_quantity_parts(quantity, unit)
+                completed[todo.uid] = {
+                    "key": key, "summary": summary, "day": todo.completed.astimezone(zone).date().isoformat(),
+                    "quantity": quantity, "unit": unit,
+                }
+        try:
+            await self._purchase_history.async_refresh(
+                dt_util.now().astimezone(zone).date(), completed, reopened, pending,
+            )
+        except (OSError, ValueError, KeyError, TypeError):
+            self._purchase_history.suggestions = {}
+            _LOGGER.warning("Could not refresh shopping suggestions", exc_info=True)
+
+    async def async_update(self) -> None:
+        """Refresh the shopping list and its separate set of suggestions."""
+        async with self._calendar_lock:
+            await self._async_refresh_purchase_history()
+            await super().async_update()
+
+    async def _async_refresh_suggestions_on_schedule(self, _now: datetime.datetime) -> None:
+        await self.async_update_ha_state(force_refresh=True)
+
+    async def _async_resolve_shopping_suggestion(self, suggestion_id: str, accept: bool) -> None:
+        async with self._calendar_lock:
+            await self._async_refresh_purchase_history()
+            history = self._purchase_history
+            if history is None or (purchase := history.suggestions.get(suggestion_id)) is None:
+                raise ServiceValidationError("Shopping suggestion is no longer available")
+            if accept:
+                item = self._normalize_item(TodoItem(
+                    summary=purchase["summary"], status=TodoItemStatus.NEEDS_ACTION,
+                    description=_encode_description(purchase["quantity"], None, None, unit=purchase["unit"]),
+                ), suggest_unit=True)
+                await self._async_insert_ical_todo(_ha_item_to_ical(item))
+            else:
+                await history.async_dismiss(suggestion_id)
+        await self.async_update_ha_state(force_refresh=True)
+
     def _normalize_item(self, item: TodoItem, *, suggest_unit: bool = False) -> TodoItem:
         """Remove deadlines and assign the product's predefined category."""
         now = dt_util.now().astimezone(dt_util.get_default_time_zone())
@@ -1715,7 +1802,13 @@ class ShoppingListTodoListEntity(BetterTodoListEntity):
                     changed = True
             if changed:
                 await self._async_save()
+            # Preserve purchase history before the initial completed-item cleanup.
+            await self._async_refresh_purchase_history()
         await super().async_added_to_hass()
+        if self._purchase_history is not None:
+            self.async_on_remove(async_track_time_interval(
+                self.hass, self._async_refresh_suggestions_on_schedule, datetime.timedelta(hours=1),
+            ))
         if self._shopping_sync is not None:
             self._shopping_sync.async_start()
 

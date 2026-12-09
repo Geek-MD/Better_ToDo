@@ -22,7 +22,7 @@ A custom Home Assistant integration that provides a **local, file-based to-do li
 
 It builds on the built-in Local To-do integration. When you complete a recurring task, Better ToDo keeps the finished occurrence in the list and schedules the next one. [Local To-do documentation](https://www.home-assistant.io/integrations/local_todo)
 
-Version **1.5.6** puts sync controls in each list’s settings, keeps external-list visibility in general settings, and adds the Better ToDo logo to the Home Assistant sidebar.
+Version **1.6.0** adds purchase suggestions based on recurring patterns in your Better ToDo Shopping List.
 
 ---
 
@@ -152,6 +152,12 @@ The built-in **Shopping List** (`todo.shopping_list`) is automatically created o
 - All CRUD operations (create, update, delete, reorder) and the `set_task_details` service work the same as on any other list.
 - Use the trash icon in a product row or **Delete** in the product editor to remove it after confirmation. Task rows and the task editor also support confirmed deletion.
 - Shopping items have no recurrence.
+
+### Purchase suggestions
+
+Better ToDo looks at the last three distinct days you marked a product as purchased. If the two gaps are similar, the product appears under **Suggestions** below the Shopping List progress when its next purchase is due. For example, buying milk on three successive Wednesdays makes it eligible for a suggestion the following Wednesday. Products already pending are skipped.
+
+Select the checkbox to add the product with its last quantity and unit. It goes to the usual category as a pending purchase and can then sync to linked lists. Select **×** to dismiss it until a new purchase is recorded. Suggestions and up to a year of purchase history stay in Better ToDo, separate from completed-item cleanup and from task lists.
 
 ### Import purchases and report completions
 

@@ -47,6 +47,14 @@
     }
   },
   "services": {
+    "resolve_shopping_suggestion": {
+      "name": "Resolve shopping suggestion",
+      "description": "Add a suggested product to the Shopping List or dismiss it.",
+      "fields": {
+        "suggestion_id": {"name": "Suggestion ID"},
+        "accept": {"name": "Add to shopping list"}
+      }
+    },
     "rename_shopping_category": {
       "name": "Rename shopping category",
       "description": "Changes the name of a category in the built-in Shopping List.",

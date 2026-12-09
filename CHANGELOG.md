@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.0] - 2026-12-09
+
+### Added
+
+- Show recurring purchase suggestions below Shopping List progress. Accept a suggestion to create a regular product in its category, or dismiss it for the current purchase cycle.
+- Preserve purchase history across restarts and completed-item cleanup. Suggestions only appear in the Better ToDo Shopping List and sync externally only after acceptance.
+
 ## [1.5.6] - 2026-12-07
 
 ### Changed
