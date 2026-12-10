@@ -8,6 +8,7 @@ import voluptuous as vol
 
 from custom_components.better_todo.config_flow import BetterTodoConfigFlow
 from custom_components.better_todo.external_lists import ALEXA_DEVICES, ALEXA_DIRECT
+from custom_components.better_todo.native_sidebar import CONF_SHOW_NATIVE_TODO
 from custom_components.better_todo.const import (
     CONF_COMPLETED_CLEANUP_ENABLED,
     CONF_COMPLETED_RETENTION_MONTHS,
@@ -20,7 +21,7 @@ from custom_components.better_todo.const import (
 @pytest.mark.parametrize("official,direct", [(False, False), (True, False), (False, True)])
 async def test_initial_flow_offers_direct_alexa_only_without_an_existing_provider(official, direct):
     flow = BetterTodoConfigFlow()
-    flow.hass = SimpleNamespace(config_entries=SimpleNamespace(
+    flow.hass = SimpleNamespace(data={}, config_entries=SimpleNamespace(
         async_entries=lambda domain: [object()] if official and domain == ALEXA_DEVICES else [],
     ))
     flow._async_current_entries = lambda: [SimpleNamespace(unique_id=ALEXA_DIRECT)] if direct else []
@@ -46,13 +47,34 @@ async def test_step_user_creates_entry() -> None:
 
 
 @pytest.mark.asyncio
-async def test_step_user_shows_form_when_no_input() -> None:
+async def test_step_user_shows_form_when_no_input(mock_hass) -> None:
     """With no user input the flow shows a form."""
     flow = BetterTodoConfigFlow()
+    flow.hass = mock_hass
     result = await flow.async_step_task_list(user_input=None)
     assert result["type"] == "form"
     assert result["step_id"] == "task_list"
     assert result["errors"] == {}
+
+
+@pytest.mark.asyncio
+async def test_native_sidebar_choice_from_setup_and_reconfigure(mock_hass):
+    from homeassistant.components import frontend
+
+    flow = BetterTodoConfigFlow()
+    flow.hass = mock_hass
+    panel = SimpleNamespace(component_name="todo", sidebar_title="todo")
+    mock_hass.data = {frontend.DATA_PANELS: {"todo": panel}}
+    setup = await flow.async_step_task_list({CONF_TODO_LIST_NAME: "Household", CONF_SHOW_NATIVE_TODO: False})
+    assert setup["data"] == {CONF_TODO_LIST_NAME: "Household", CONF_STORAGE_KEY: "household"}
+    assert panel.sidebar_title is None
+
+    form = await flow.async_step_reconfigure()
+    assert form["data_schema"]({}) == {CONF_SHOW_NATIVE_TODO: False}
+    result = await flow.async_step_reconfigure({CONF_SHOW_NATIVE_TODO: True})
+    assert result["reason"] == "reconfigure_successful"
+    assert mock_hass.data[frontend.DATA_PANELS]["todo"] is panel
+    assert panel.sidebar_title == "todo"
 
 
 @pytest.mark.asyncio

@@ -23,7 +23,8 @@
       },
       "task_list": {
         "data": {
-          "todo_list_name": "To-do list name"
+          "todo_list_name": "To-do list name",
+          "show_native_todo": "Show the Home Assistant To-do panel in the sidebar"
         },
         "description": "Please enter the name for your Better To-do list.",
         "title": "Create a Better To-do list"
@@ -36,6 +37,13 @@
           "password": "Amazon password",
           "otp": "Authenticator code"
         }
+      },
+      "reconfigure": {
+        "title": "Home Assistant To-do panel",
+        "description": "This setting changes the sidebar for the Home Assistant instance. The To-do panel remains available at /todo.",
+        "data": {
+          "show_native_todo": "Show the Home Assistant To-do panel in the sidebar"
+        }
       }
     },
     "abort": {
@@ -43,7 +51,8 @@
       "alexa_devices_configured": "Use Alexa Devices to sync your Alexa lists.",
       "alexa_dependency": "The Amazon Alexa client is unavailable on this Home Assistant installation.",
       "alexa_no_lists": "Amazon did not return a built-in shopping or to-do list.",
-      "alexa_wrong_account": "Sign in with the Amazon account originally connected to Better ToDo."
+      "alexa_wrong_account": "Sign in with the Amazon account originally connected to Better ToDo.",
+      "reconfigure_successful": "The Home Assistant To-do panel setting was updated."
     },
     "error": {
       "alexa_invalid_auth": "Amazon could not sign in. Check the password and enter a fresh authenticator code.",

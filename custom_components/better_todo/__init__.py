@@ -40,6 +40,7 @@ from .external_lists import (
     is_external_list,
 )
 from .list_sync import supports_list_sync
+from .native_sidebar import async_setup_native_todo_sidebar
 from .shopping_sync import supports_shopping_sync
 from .store import BetterTodoListStore
 
@@ -53,22 +54,94 @@ CONFIG_SCHEMA = vol.Schema({}, extra=vol.ALLOW_EXTRA)  # required by hassfest wh
 type BetterTodoConfigEntry = ConfigEntry[BetterTodoListStore]
 
 
-@websocket_api.websocket_command({"type": "better_todo/alexa_status"})
+# Built-in providers with a Home Assistant configuration flow and to-do lists.
+_EXTERNAL_PROVIDERS = (ALEXA_DEVICES, "bring", "caldav", "local_todo", "mealie")
+
+
+def _local_list_entry(hass: HomeAssistant, entity: er.RegistryEntry) -> tuple[ConfigEntry | None, bool]:
+    """Resolve the owning entry and list type for a local Better To-do list."""
+    if entity.domain != "todo" or entity.platform != DOMAIN or not entity.config_entry_id:
+        return None, False
+    entry = hass.config_entries.async_get_entry(entity.config_entry_id)
+    shopping = entity.unique_id == f"{DOMAIN}_{DEFAULT_SHOPPING_LIST_KEY}"
+    if entry is None or entry.domain != DOMAIN or (not shopping and entity.unique_id != entry.entry_id):
+        return None, False
+    return entry, shopping
+
+
+@websocket_api.websocket_command({"type": "better_todo/external_integrations"})
 @callback
-def _async_alexa_status(
+def _async_external_integrations(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Return the current Alexa connection type without exposing account data."""
+    """List detected providers, their available lists and saved links."""
     if not connection.user.is_admin:
         connection.send_error(msg["id"], "unauthorized", "Administrator access is required")
         return
 
-    official = bool(hass.config_entries.async_entries(ALEXA_DEVICES))
-    direct = next(
-        (entry for entry in hass.config_entries.async_entries(DOMAIN) if entry.unique_id == ALEXA_DIRECT),
-        None,
-    )
-    connection.send_result(msg["id"], {"official": official, "direct": direct is not None})
+    registry = er.async_get(hass)
+    entries = hass.config_entries.async_entries()
+    domains = {entry.domain for entry in entries}
+    direct = any(entry.domain == DOMAIN and entry.unique_id == ALEXA_DIRECT for entry in entries)
+    detected = [domain for domain in _EXTERNAL_PROVIDERS if domain in domains]
+    if direct:
+        detected.append(ALEXA_DIRECT)
+
+    local_lists = []
+    links: dict[str, list[dict[str, Any]]] = {}
+    for entity in registry.entities.values():
+        entry, shopping = _local_list_entry(hass, entity)
+        if entry is None or entity.disabled_by:
+            continue
+        state = hass.states.get(entity.entity_id)
+        default_name = DEFAULT_SHOPPING_LIST_NAME if shopping else entry.title
+        name = entity.name or (state.attributes.get("friendly_name") if state else None) or default_name
+        local_lists.append({"id": entity.entity_id, "name": name, "shopping": shopping})
+        target_option = CONF_SHOPPING_SYNC_TARGETS if shopping else CONF_TASK_SYNC_TARGETS
+        for mode, option in (("two_way", target_option), ("import", CONF_SHOPPING_SYNC_SOURCES)):
+            if mode == "import" and not shopping:
+                continue
+            for external_id in entry.options.get(option, []):
+                # Older settings may contain an entity ID or a registry ID for an import source.
+                external = registry.async_get(external_id)
+                stable_id = external.id if external is not None else external_id
+                links.setdefault(stable_id, []).append({
+                    "local_id": entity.entity_id, "local_name": name, "mode": mode,
+                })
+
+    external_lists = []
+    for entity in registry.entities.values():
+        if not is_external_list(entity) or (entity.disabled_by and entity.id not in links):
+            continue
+        state = hass.states.get(entity.entity_id)
+        paused = is_direct_alexa(entity) and ALEXA_DEVICES in domains
+        available = not entity.disabled_by and not paused and state is not None and state.state not in (
+            "unknown", "unavailable",
+        )
+        kind = alexa_list_kind(entity)
+        external_lists.append({
+            "id": entity.id,
+            "name": entity.name or (state.attributes.get("friendly_name") if state else None)
+            or entity.original_name or entity.entity_id,
+            "entity_id": entity.entity_id,
+            "integration": ALEXA_DIRECT if is_direct_alexa(entity) else entity.platform,
+            "kind": kind,
+            "can_link": available and supports_list_sync(state),
+            "can_import": available and kind != "tasks" and not is_direct_alexa(entity)
+            and supports_shopping_sync(state),
+            "links": links.get(entity.id, []),
+        })
+
+    installed = domains | {item["integration"] for item in external_lists}
+    catalog = [
+        {"integration": domain, "internal": domain == ALEXA_DEVICES}
+        for domain in _EXTERNAL_PROVIDERS
+        if domain not in installed and not (domain == ALEXA_DEVICES and direct)
+    ]
+    connection.send_result(msg["id"], {
+        "detected": detected, "catalog": catalog, "local_lists": local_lists, "external_lists": external_lists,
+        "direct_paused": direct and ALEXA_DEVICES in domains,
+    })
 
 
 @websocket_api.websocket_command(
@@ -106,6 +179,11 @@ async def _async_assignees(
 @websocket_api.websocket_command({
     vol.Required("type"): "better_todo/list_settings",
     vol.Required("entity_id"): cv.entity_id,
+    vol.Optional("sync_link"): {
+        vol.Required("external_id"): str,
+        vol.Required("mode"): vol.In(("two_way", "import")),
+        vol.Required("enabled"): bool,
+    },
     vol.Optional("settings"): {
         vol.Optional("name"): vol.All(str, str.strip, vol.Length(min=1)),
         vol.Optional("cleanup_enabled"): bool,
@@ -126,20 +204,11 @@ def _async_list_settings(
     entity_id = msg["entity_id"]
     registry = er.async_get(hass)
     entity = registry.async_get(entity_id)
-    if (
-        entity is None or entity.domain != "todo" or entity.platform != DOMAIN
-        or not entity.config_entry_id
-    ):
+    entry, shopping = _local_list_entry(hass, entity) if entity is not None else (None, False)
+    if entry is None:
         connection.send_error(msg["id"], "not_found", "Better To-do list not found")
         return
-    entry = hass.config_entries.async_get_entry(entity.config_entry_id)
-    shopping = entity.unique_id == f"{DOMAIN}_{DEFAULT_SHOPPING_LIST_KEY}"
-    if (
-        entry is None or entry.domain != DOMAIN
-        or (not shopping and entity.unique_id != entry.entry_id)
-    ):
-        connection.send_error(msg["id"], "not_found", "Better To-do list configuration not found")
-        return
+    assert entity is not None
 
     state = hass.states.get(entity_id)
     original_name = DEFAULT_SHOPPING_LIST_NAME if shopping else entry.title
@@ -165,18 +234,44 @@ def _async_list_settings(
     }
     reserved_ids = reserved_targets | reserved_sources
     moved_sources: set[str] = set()
-    if settings := msg.get("settings"):
+    settings = dict(msg.get("settings", {}))
+    if change := msg.get("sync_link"):
+        external_id = change["external_id"]
+        mode = change["mode"]
+        if mode == "two_way":
+            key, option = "sync_targets", target_option
+        elif shopping:
+            key = option = CONF_SHOPPING_SYNC_SOURCES
+        else:
+            connection.send_error(msg["id"], "invalid_source", "Only the shopping list can import")
+            return
+        current = [
+            value for value in options.get(option, [])
+            if value != external_id and not (
+                (external := registry.async_get(value)) and external.id == external_id
+            )
+        ]
+        if change["enabled"]:
+            current.append(external_id)
+        settings[key] = current
+
+    if settings:
         if "sync_targets" in settings:
             previous_targets = set(options.get(target_option, []))
             target_ids: list[str] = []
             for target_id in dict.fromkeys(settings["sync_targets"]):
                 target = registry.async_get(target_id)
+                if change and target_id != change["external_id"] and target_id in previous_targets:
+                    target_ids.append(target_id)
+                    continue
                 if (
                     not target or target.id != target_id or not is_external_list(target)
                     or target.id in reserved_targets
                     or (target.id in reserved_sources and (shopping or alexa_list_kind(target) != "tasks"))
                     or (target.id not in previous_targets and (
                         alexa_list_kind(target) == ("tasks" if shopping else "shopping")
+                        or getattr(target, "disabled_by", None)
+                        or (is_direct_alexa(target) and hass.config_entries.async_entries(ALEXA_DEVICES))
                         or not supports_list_sync(hass.states.get(target.entity_id))
                     ))
                 ):
@@ -204,16 +299,22 @@ def _async_list_settings(
             previous = set(options.get(CONF_SHOPPING_SYNC_SOURCES, []))
             for source_id in dict.fromkeys(settings[CONF_SHOPPING_SYNC_SOURCES]):
                 source = registry.async_get(source_id)
+                if change and source_id != change["external_id"] and source_id in previous:
+                    enabled_ids.append(source_id)
+                    continue
                 if not source or not is_external_list(source) or is_direct_alexa(source) or source.id in reserved_ids or (
                     source.id not in previous and (
                         alexa_list_kind(source) == "tasks"
-                        or not supports_shopping_sync(hass.states.get(source_id))
+                        or not supports_shopping_sync(hass.states.get(source.entity_id))
                     )
                 ):
                     connection.send_error(msg["id"], "invalid_source", "Choose a writable external to-do list")
                     return
                 if source.id not in options.get(CONF_SHOPPING_SYNC_TARGETS, []):
                     enabled_ids.append(source.id)
+                elif change and source_id == change["external_id"]:
+                    connection.send_error(msg["id"], "invalid_source", "This list already uses two-way sync")
+                    return
             options[CONF_SHOPPING_SYNC_SOURCES] = enabled_ids
         if "cleanup_enabled" in settings:
             options[CONF_COMPLETED_CLEANUP_ENABLED] = settings["cleanup_enabled"]
@@ -293,7 +394,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     js_url = f"/better_todo_static/better-todo-panel.{fingerprint}.js"
     websocket_api.async_register_command(hass, _async_assignees)
     websocket_api.async_register_command(hass, _async_list_settings)
-    websocket_api.async_register_command(hass, _async_alexa_status)
+    websocket_api.async_register_command(hass, _async_external_integrations)
     await hass.http.async_register_static_paths(
         [
             StaticPathConfig(url_path=js_url, path=str(_PANEL_BUNDLE), cache_headers=False),
@@ -311,6 +412,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
         config={},
         js_url=js_url,
     )
+    await async_setup_native_todo_sidebar(hass)
     return True
 
 

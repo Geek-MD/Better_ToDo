@@ -23,7 +23,8 @@
       },
       "task_list": {
         "data": {
-          "todo_list_name": "Name der Aufgabenliste"
+          "todo_list_name": "Name der Aufgabenliste",
+          "show_native_todo": "Home Assistant-Aufgaben in der Seitenleiste anzeigen"
         },
         "description": "Bitte gib den Namen deiner Better To-do-Liste ein.",
         "title": "Eine Better To-do-Liste erstellen"
@@ -36,6 +37,13 @@
           "password": "Amazon-Passwort",
           "otp": "Authenticator-Code"
         }
+      },
+      "reconfigure": {
+        "title": "Home Assistant-Aufgaben",
+        "description": "Diese Einstellung ändert die Seitenleiste dieser Home Assistant-Instanz. Die Aufgaben bleiben unter /todo verfügbar.",
+        "data": {
+          "show_native_todo": "Home Assistant-Aufgaben in der Seitenleiste anzeigen"
+        }
       }
     },
     "abort": {
@@ -43,7 +51,8 @@
       "alexa_devices_configured": "Verwende Alexa Devices zum Synchronisieren deiner Alexa-Listen.",
       "alexa_dependency": "Der Amazon Alexa-Client ist in dieser Home Assistant-Installation nicht verfügbar.",
       "alexa_no_lists": "Amazon hat keine integrierte Einkaufs- oder Aufgabenliste zurückgegeben.",
-      "alexa_wrong_account": "Melde dich mit dem ursprünglich verbundenen Amazon-Konto an."
+      "alexa_wrong_account": "Melde dich mit dem ursprünglich verbundenen Amazon-Konto an.",
+      "reconfigure_successful": "Die Sichtbarkeit der Home Assistant-Aufgaben wurde gespeichert."
     },
     "error": {
       "alexa_invalid_auth": "Die Amazon-Anmeldung ist fehlgeschlagen. Prüfe das Passwort und gib einen neuen Code ein.",

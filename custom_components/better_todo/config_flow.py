@@ -28,10 +28,10 @@ from .external_lists import (
 )
 
 
-STEP_USER_DATA_SCHEMA = vol.Schema(
-    {
-        vol.Required(CONF_TODO_LIST_NAME): str,
-    }
+from .native_sidebar import (
+    CONF_SHOW_NATIVE_TODO,
+    async_native_todo_visible,
+    async_set_native_todo_visible,
 )
 
 
@@ -60,12 +60,34 @@ class BetterTodoConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore[call-arg]
             name = user_input[CONF_TODO_LIST_NAME]
             key = slugify(name)
             self._async_abort_entries_match({CONF_STORAGE_KEY: key})
+            await self._async_save_sidebar_choice(user_input)
             return self.async_create_entry(
                 title=name,
                 data={CONF_TODO_LIST_NAME: name, CONF_STORAGE_KEY: key},
             )
 
-        return self.async_show_form(step_id="task_list", data_schema=STEP_USER_DATA_SCHEMA)
+        return self.async_show_form(step_id="task_list", data_schema=vol.Schema({
+            vol.Required(CONF_TODO_LIST_NAME): str,
+            self._sidebar_field(): bool,
+        }))
+
+    def _sidebar_field(self) -> vol.Optional:
+        return vol.Optional(CONF_SHOW_NATIVE_TODO, default=async_native_todo_visible(self.hass))
+
+    async def _async_save_sidebar_choice(self, user_input: dict) -> None:
+        if CONF_SHOW_NATIVE_TODO in user_input:
+            visible = user_input[CONF_SHOW_NATIVE_TODO]
+            if visible != async_native_todo_visible(self.hass):
+                await async_set_native_todo_visible(self.hass, visible)
+
+    async def async_step_reconfigure(self, user_input: dict | None = None) -> ConfigFlowResult:
+        """Edit the Home Assistant sidebar preference from an existing entry."""
+        if user_input is not None:
+            await self._async_save_sidebar_choice(user_input)
+            return self.async_abort(reason="reconfigure_successful")
+        return self.async_show_form(step_id="reconfigure", data_schema=vol.Schema({
+            self._sidebar_field(): bool,
+        }))
 
     async def async_step_reauth(self, entry_data: dict) -> ConfigFlowResult:
         """Restart Amazon sign-in after the saved session expires."""

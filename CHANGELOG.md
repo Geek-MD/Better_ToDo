@@ -14,7 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Choose which external lists to sync under Better ToDo Settings. New lists start without sync links, and existing selections are preserved.
+- Manage optional external sync from **Settings → External lists**. Expand the sections for configured, detected, and available integrations to add or remove list links. Existing links are preserved.
+- Choose in setup or reconfiguration whether the native Home Assistant To-do panel appears in the sidebar.
 
 ## [1.6.0] - 2026-12-09
 

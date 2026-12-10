@@ -23,7 +23,8 @@
       },
       "task_list": {
         "data": {
-          "todo_list_name": "Nome da lista de tarefas"
+          "todo_list_name": "Nome da lista de tarefas",
+          "show_native_todo": "Mostrar o painel de tarefas do Home Assistant na barra lateral"
         },
         "description": "Digite o nome da sua lista do Better To-do.",
         "title": "Criar uma lista do Better To-do"
@@ -36,6 +37,13 @@
           "password": "Senha da Amazon",
           "otp": "Código do autenticador"
         }
+      },
+      "reconfigure": {
+        "title": "Painel de tarefas do Home Assistant",
+        "description": "Esta opção altera a barra lateral desta instância do Home Assistant. O painel continua disponível em /todo.",
+        "data": {
+          "show_native_todo": "Mostrar o painel de tarefas do Home Assistant na barra lateral"
+        }
       }
     },
     "abort": {
@@ -43,7 +51,8 @@
       "alexa_devices_configured": "Use Alexa Devices para sincronizar suas listas da Alexa.",
       "alexa_dependency": "O cliente da Amazon Alexa está indisponível nesta instalação do Home Assistant.",
       "alexa_no_lists": "A Amazon não retornou uma lista de compras ou tarefas integrada.",
-      "alexa_wrong_account": "Entre com a conta Amazon originalmente vinculada ao Better ToDo."
+      "alexa_wrong_account": "Entre com a conta Amazon originalmente vinculada ao Better ToDo.",
+      "reconfigure_successful": "A visibilidade do painel de tarefas do Home Assistant foi salva."
     },
     "error": {
       "alexa_invalid_auth": "A Amazon recusou o login. Verifique a senha e informe um código novo.",

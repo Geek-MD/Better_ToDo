@@ -51,8 +51,10 @@ Better To-do requires Home Assistant **2024.11.0 or newer**. You can set up the 
 ### 2. Create your first list
 
 1. Go to **Settings → Devices & services → Add integration** and search for **Better To-do**.
-2. Choose **Create a Better To-do list** if prompted. Enter a name such as **Household tasks** and submit.
+2. Choose **Create a Better To-do list** if prompted. Enter a name such as **Household tasks** and choose whether to show Home Assistant’s native To-do panel in the sidebar.
 3. Open **Better ToDo** in the sidebar. Your named task list and the built-in **Shopping List** are ready to use.
+
+To change the native To-do panel’s visibility later, go to **Settings → Devices & services → Better To-do → ⋮ → Reconfigure**. The setting applies across the Home Assistant instance, and the native panel is still available at `/todo`.
 
 Use **New list** in the panel when you want another task list. Each list is saved in its own iCalendar file in Home Assistant’s `.storage` directory. Removing a list’s integration entry deletes the file for that list.
 
@@ -64,13 +66,13 @@ The panel uses Home Assistant’s language and works in English, Spanish, Portug
 
 ## Connect Amazon Alexa
 
-**If Alexa Devices is already configured**, open **Better ToDo → Settings → External list sync**, choose your Better ToDo list, and select its matching Alexa list under **Two-way sync**. [Alexa Devices documentation](https://www.home-assistant.io/integrations/alexa_devices/)
+**If Alexa Devices is already configured**, open **Better ToDo → Settings → External lists**, expand **Alexa Devices**, and choose the Alexa list and its Better ToDo counterpart. [Alexa Devices documentation](https://www.home-assistant.io/integrations/alexa_devices/)
 
-**If Alexa Devices is absent**, open **Better ToDo → Settings → External list sync** and choose one of these options.
+**If Alexa Devices is absent**, open **Better ToDo → Settings → External lists → Integrations to install or connect**, expand **Amazon Alexa**, and choose one of these options.
 
 | Option | What it does |
 |---|---|
-| **Set up Alexa Devices** | Opens Home Assistant’s Alexa Devices setup. After setup, select the lists in Better ToDo. |
+| **Install official integration · Alexa Devices** | Opens Home Assistant’s Alexa Devices setup. After setup, select the lists in Better ToDo. |
 | **Connect lists only** | Opens the Better To-do setup wizard. Choose **Connect Amazon Alexa lists**, then sign in to Amazon with a current code from your authenticator app. This connection exposes the built-in Shopping and To-do lists. |
 
 In Better ToDo, link Alexa Shopping to **Shopping List** and Alexa To-do to the task list of your choice. Each external list can be linked to one Better ToDo list. Sync starts when you select a list and save. Existing installations keep their saved selections.
@@ -81,13 +83,19 @@ Alexa Devices takes precedence if you configure it later. To resume the direct c
 
 ## Sync other lists
 
-Open **Better ToDo → Settings → External list sync** and choose a Better ToDo list. Select the external lists you want to sync and save. To stop syncing a list, clear its selection and save. You can also change these selections from **List settings**.
+Open **Better ToDo → Settings → External lists**. The three expandable sections let you manage connections in one place.
 
-| Setting | Where to find it | What it syncs |
-|---|---|---|
-| **Two-way sync** | Shopping and task list settings | New items, titles, completion, and reopening in both directions. Task notes sync when the provider supports descriptions. |
-| **Import purchases** | Shopping List settings | Pending purchases come into Better ToDo. Checking them off in Better ToDo completes them in the source list. |
-| **Show in panel** | **Settings → External lists** | Controls which external lists appear in the sidebar and list picker on this browser. |
+- **Configured integrations** shows linked lists and how they sync. Use **Unlink** to stop syncing a pair.
+- **Detected, awaiting setup** shows providers with no Better ToDo links. Open a provider, pick the external list and the matching Better ToDo list, and select **Save link**. After you save its first link, it moves to **Configured integrations**.
+- **Integrations to install or connect** opens setup for providers you haven’t configured in Home Assistant. Alexa also offers a direct Better ToDo connection for its built-in lists.
+
+| Setting | What it shares |
+|---|---|
+| **Two-way sync** | New items, titles, completion, and reopening in both directions. Task notes sync when the provider supports descriptions. |
+| **Import purchases** | Pending purchases come into Better ToDo. Checking them off in Better ToDo completes them in the source list. |
+| **External list visibility** | Controls which external lists appear in the Better ToDo sidebar and list picker on this browser. |
+
+You can also manage links from an individual list’s **List settings**.
 
 A shopping destination already selected for **Two-way sync** doesn’t need **Import purchases**. If a legacy shopping import uses Alexa’s To-do List, linking it from a Better ToDo task list ends that import and preserves the items already in Better ToDo.
 
@@ -108,7 +116,7 @@ Use **Sync now** in the Companion app to check the pairing. iOS controls when ba
 
 ### Troubleshoot Alexa sync
 
-Check that the matching Alexa list is selected under **Settings → External list sync → Two-way sync**. If there are no compatible destinations, confirm that Home Assistant exposes a writable `todo.*` entity for the list. If a destination is in use, check the settings for your other lists.
+Check that the matching Alexa list is selected under **Settings → External lists → Configured integrations**. If there are no compatible destinations, confirm that Home Assistant exposes a writable `todo.*` entity for the list. If a destination is in use, check the settings for your other lists.
 
 To trace an Alexa export, enable debug logging from the Better To-do integration menu, reproduce the issue, and download the log. Look for the sync mode, destination entity ID, and `Alexa export` lines. Those entries show whether Alexa acknowledged creation and whether Better ToDo found the remote item ID.
 

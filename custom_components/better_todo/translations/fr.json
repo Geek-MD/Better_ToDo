@@ -23,7 +23,8 @@
       },
       "task_list": {
         "data": {
-          "todo_list_name": "Nom de la liste de tâches"
+          "todo_list_name": "Nom de la liste de tâches",
+          "show_native_todo": "Afficher le panneau Tâches de Home Assistant dans la barre latérale"
         },
         "description": "Veuillez saisir le nom de votre liste Better To-do.",
         "title": "Créer une liste Better To-do"
@@ -36,6 +37,13 @@
           "password": "Mot de passe Amazon",
           "otp": "Code d’authentification"
         }
+      },
+      "reconfigure": {
+        "title": "Panneau Tâches de Home Assistant",
+        "description": "Ce réglage modifie la barre latérale de cette instance Home Assistant. Le panneau reste accessible à l’adresse /todo.",
+        "data": {
+          "show_native_todo": "Afficher le panneau Tâches de Home Assistant dans la barre latérale"
+        }
       }
     },
     "abort": {
@@ -43,7 +51,8 @@
       "alexa_devices_configured": "Utilisez Alexa Devices pour synchroniser vos listes Alexa.",
       "alexa_dependency": "Le client Amazon Alexa est indisponible sur cette installation de Home Assistant.",
       "alexa_no_lists": "Amazon n’a renvoyé aucune liste de courses ou de tâches intégrée.",
-      "alexa_wrong_account": "Connectez-vous avec le compte Amazon initialement associé à Better ToDo."
+      "alexa_wrong_account": "Connectez-vous avec le compte Amazon initialement associé à Better ToDo.",
+      "reconfigure_successful": "La visibilité du panneau Tâches de Home Assistant a été enregistrée."
     },
     "error": {
       "alexa_invalid_auth": "Amazon a refusé la connexion. Vérifiez le mot de passe et saisissez un nouveau code.",

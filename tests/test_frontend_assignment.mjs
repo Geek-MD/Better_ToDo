@@ -76,107 +76,69 @@ test("only Better ToDo task lists offer assignment, even without state attribute
   assert.equal(list._supportsAssignment, false);
 });
 
-test("Alexa setup offers both providers only when neither is configured", async () => {
-  const Panel = loadPanel().get("better-todo-panel-v170");
-  const panel = new Panel();
-  let status = { official: false, direct: false };
-  panel.shadowRoot = { querySelector: () => ({ showModal() {} }) };
-  panel.hass = {
-    user: { is_admin: true },
-    locale: { language: "es" },
-    async callWS(message) {
-      assert.equal(message.type, "better_todo/alexa_status");
-      return status;
-    },
-  };
-
-  await panel._loadAlexaStatus();
-  const choices = renderContent(panel._renderAlexaSettings());
-  assert.match(choices, /Instalar Alexa Devices/);
-  assert.match(choices, /Conectar solo las listas/);
-
-  status = { official: true, direct: false };
-  await panel._loadAlexaStatus();
-  assert.equal(panel._renderAlexaSettings(), "");
-
-  status = { official: true, direct: true };
-  await panel._loadAlexaStatus();
-  const paused = renderContent(panel._renderAlexaSettings());
-  assert.match(paused, /Alexa Devices tiene prioridad/);
-  assert.doesNotMatch(paused, /Conectar solo las listas/);
-});
-
-test("external sync settings select a local list and save only explicit changes", async () => {
+test("external integrations move between accordions as explicit links change", async () => {
   const Panel = loadPanel().get("better-todo-panel-v170");
   const panel = new Panel();
   const dialogs = new Set();
   const requests = [];
-  const shopping = {
-    name: "Shopping", cleanup_enabled: true, retention_months: 1, shared_cleanup: true, sync_targets: [],
-    external_lists: [{
-      id: "alexa-shopping", entity_id: "todo.alexa_shopping", name: "Alexa shopping", can_link: true,
-    }],
+  const caldav = {
+    id: "caldav-tasks", integration: "caldav", name: "Recordatorios", kind: null,
+    can_link: true, can_import: true, links: [],
   };
-  const tasks = {
-    name: "Home", cleanup_enabled: true, retention_months: 1, shared_cleanup: false, sync_targets: ["alexa-tasks"],
-    external_lists: [{
-      id: "alexa-tasks", entity_id: "todo.alexa_tasks", name: "Alexa tasks", can_link: true,
+  const inventory = {
+    detected: ["bring", "caldav"],
+    catalog: [{ integration: "alexa_devices", internal: true }],
+    local_lists: [{ id: "todo.home", name: "Casa", shopping: false }],
+    external_lists: [caldav, {
+      id: "bring", integration: "bring", name: "Supermercado", can_link: true,
+      links: [{ local_id: "todo.shopping", local_name: "Compras", mode: "two_way" }],
     }],
   };
   panel.shadowRoot = { querySelector: (name) => ({
-    get open() { return dialogs.has(name); },
     showModal() { dialogs.add(name); },
     close() { dialogs.delete(name); },
   }) };
   panel.hass = {
     user: { is_admin: true },
+    states: {},
+    entities: {},
     locale: { language: "es" },
     localize: () => "",
-    states: {
-      "todo.shopping": { entity_id: "todo.shopping", attributes: { better_todo_shopping_list: true } },
-      "todo.home": { entity_id: "todo.home", attributes: {} },
-      "todo.alexa_tasks": { entity_id: "todo.alexa_tasks", attributes: { better_todo_alexa_direct: true } },
-    },
-    entities: {
-      "todo.home": { platform: "better_todo" },
-      "todo.alexa_tasks": { platform: "better_todo" },
-    },
     async callWS(message) {
       requests.push(JSON.parse(JSON.stringify(message)));
-      if (message.type === "better_todo/alexa_status") return { official: false, direct: true };
-      const config = message.entity_id === "todo.shopping" ? shopping : tasks;
-      if (message.settings) config.sync_targets = message.settings.sync_targets;
-      return { ...config };
+      if (message.type === "better_todo/external_integrations") return inventory;
+      const change = message.sync_link;
+      caldav.links = change.enabled ? [{ local_id: message.entity_id, local_name: "Casa", mode: change.mode }] : [];
     },
   };
-  panel._selectedEntityId = "todo.shopping";
+
   panel._openPanelSettings();
-  assert.match(renderContent(panel.render()), /Sincronizar listas externas/);
-  await panel._openSettingsSection(panel._openSyncSettings);
-  assert.ok(dialogs.has(".list-settings"));
-  assert.equal(panel._getLocalLists().length, 2);
-  assert.equal(panel._listSettings.targets.size, 0);
-  assert.match(renderContent(panel._renderListSettings()), /Sincronizar listas externas[\s\S]*Alexa shopping/);
-  assert.doesNotMatch(renderContent(panel._renderListSettings()), /Limpieza automática/);
-  assert.ok(requests.every((request) => !request.settings));
+  await panel._openSettingsSection(panel._openIntegrationSettings);
+  assert.ok(dialogs.has(".integration-settings"));
+  const contents = () => renderContent(panel._renderIntegrationSettings("Listas externas"));
+  const configured = () => contents().split("Detectadas, pendientes de configurar")[0];
+  assert.match(configured(), /Bring!/);
+  assert.doesNotMatch(configured(), /CalDAV/);
+  assert.match(contents(), /Detectadas, pendientes de configurar[\s\S]*CalDAV[\s\S]*Guardar vínculo/);
+  assert.match(contents(), /Integraciones por instalar o conectar[\s\S]*Amazon Alexa/);
+  assert.match(contents(), /domain=alexa_devices/);
+  panel._setIntegrationDraft("alexa_devices", { route: "direct" });
+  assert.match(contents(), /domain=better_todo/);
+  assert.equal(requests.length, 1);
 
-  panel._listSettings.targets.add("alexa-shopping");
-  await panel._saveListSettings({ preventDefault() {} });
-  assert.deepEqual(requests.at(-1), {
-    type: "better_todo/list_settings", entity_id: "todo.shopping", settings: { sync_targets: ["alexa-shopping"] },
+  await panel._updateExternalLink("caldav", "todo.home", "caldav-tasks", "two_way", true);
+  assert.match(configured(), /CalDAV[\s\S]*Recordatorios[\s\S]*Casa/);
+  assert.deepEqual(requests[1], {
+    type: "better_todo/list_settings", entity_id: "todo.home",
+    sync_link: { external_id: "caldav-tasks", mode: "two_way", enabled: true },
   });
-  assert.ok(dialogs.has(".list-settings"));
+  assert.match(contents(), /No hay integraciones pendientes/);
 
-  await panel._loadListSettings("todo.home", true);
-  assert.ok(panel._listSettings.targets.has("alexa-tasks"));
-  panel._listSettings.targets.clear();
-  await panel._saveListSettings({ preventDefault() {} });
-  assert.deepEqual(requests.at(-1), {
-    type: "better_todo/list_settings", entity_id: "todo.home", settings: { sync_targets: [] },
-  });
-  assert.deepEqual([...shopping.sync_targets], ["alexa-shopping"]);
-  panel._closeListSettings();
-  assert.ok(!dialogs.has(".list-settings"));
+  await panel._updateExternalLink("caldav", "todo.home", "caldav-tasks", "two_way", false);
+  assert.doesNotMatch(configured(), /CalDAV/);
+  assert.match(contents(), /Detectadas, pendientes de configurar[\s\S]*CalDAV/);
+  panel._closeIntegrationSettings();
+  assert.ok(!dialogs.has(".integration-settings"));
 });
 
 test("suggestions appear below shopping progress and use separate actions", async () => {
