@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.1] - 2026-12-10
+
+### Changed
+
+- Show or hide Home Assistant’s native To-do panel from Better ToDo **Settings**.
+- Configure completed-item cleanup and retention from each list’s **List settings**. Existing cleanup and retention preferences carry over.
+
 ## [1.7.0] - 2026-12-10
 
 ### Added

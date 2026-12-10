@@ -29,7 +29,7 @@
   function _definePanel() {
     // Keep this release's tags separate from older bundles already registered
     // by Home Assistant in the same browser tab.
-    if (customElements.get("better-todo-panel-v170")) return;
+    if (customElements.get("better-todo-panel-v171")) return;
 
     const LitElement = _getLitElementBase();
     if (!LitElement) return;
@@ -219,6 +219,16 @@
       fr: ["Paramètres", "Listes externes", "Afficher dans le panneau", "La visibilité est enregistrée dans ce navigateur.", "Aucune liste externe trouvée."],
       pt: ["Configurações", "Listas externas", "Mostrar no painel", "A visibilidade é salva neste navegador.", "Nenhuma lista externa encontrada."],
     };
+    const _nativeSidebarLabels = {
+      en: ["Show the Home Assistant To-do panel in the sidebar", "Could not load the sidebar setting.", "Could not save the sidebar setting."],
+      es: ["Mostrar el panel nativo de Tareas en la barra lateral", "No se pudo cargar la configuración de la barra lateral.", "No se pudo guardar la configuración de la barra lateral."],
+      de: ["Home Assistant-Aufgaben in der Seitenleiste anzeigen", "Die Seitenleisteneinstellung konnte nicht geladen werden.", "Die Seitenleisteneinstellung konnte nicht gespeichert werden."],
+      fr: ["Afficher le panneau Tâches de Home Assistant dans la barre latérale", "Impossible de charger le réglage de la barre latérale.", "Impossible d’enregistrer le réglage de la barre latérale."],
+      pt: ["Mostrar o painel de tarefas do Home Assistant na barra lateral", "Não foi possível carregar a configuração da barra lateral.", "Não foi possível salvar a configuração da barra lateral."],
+    };
+    const _nativeSidebarText = (hass) =>
+      _nativeSidebarLabels[hass?.locale?.language?.split("-")[0]] || _nativeSidebarLabels.en;
+
     const _externalIntegrationLabels = {
       en: {
         configured: "Configured integrations", pending: "Detected, awaiting setup",
@@ -1696,7 +1706,7 @@
       }
     }
 
-    customElements.define("better-todo-task-dialog-v170", BetterTodoTaskDialog);
+    customElements.define("better-todo-task-dialog-v171", BetterTodoTaskDialog);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoTaskList
@@ -1887,7 +1897,7 @@
       }
 
       _dialog() {
-        return this.shadowRoot?.querySelector("better-todo-task-dialog-v170");
+        return this.shadowRoot?.querySelector("better-todo-task-dialog-v171");
       }
 
       _openCreate() {
@@ -2130,14 +2140,14 @@
               : html`<p role="status">${this._itemsError ? _boardText(this.hass)[9] : loading}</p>`)
             : (this._card || html`<p role="status">${loading}</p>`)}
           ${this._actionError ? html`<p role="alert">${this._actionError}</p>` : ""}
-          <better-todo-task-dialog-v170
+          <better-todo-task-dialog-v171
             .hass=${this.hass}
             .entityId=${this.entityId}
             .supportsAssignment=${own}
             .users=${this._users}
             .usersError=${this._usersError}
             @item-saved=${() => this._fetchItems()}
-          ></better-todo-task-dialog-v170>
+          ></better-todo-task-dialog-v171>
         `;
       }
 
@@ -2198,7 +2208,7 @@
       }
     }
 
-    customElements.define("better-todo-task-list-v170", BetterTodoTaskList);
+    customElements.define("better-todo-task-list-v171", BetterTodoTaskList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoShoppingList
@@ -2818,7 +2828,7 @@
       }
     }
 
-    customElements.define("better-todo-shopping-list-v170", BetterTodoShoppingList);
+    customElements.define("better-todo-shopping-list-v171", BetterTodoShoppingList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoPanel
@@ -2858,6 +2868,7 @@
           _listSettings: { state: true },
           _externalLists: { state: true },
           _externalSync: { state: true },
+          _nativeSidebar: { state: true },
           _hiddenLists: { state: true },
           _panelTheme: { state: true },
           _themePreview: { state: true },
@@ -2952,8 +2963,48 @@
         );
       }
 
-      _openPanelSettings() {
+      async _openPanelSettings() {
         this.shadowRoot.querySelector(".panel-settings").showModal();
+        if (!this.hass?.user?.is_admin || this._nativeSidebar?.saving) return;
+        const request = { loading: true };
+        this._nativeSidebar = request;
+        try {
+          const { visible } = await this.hass.callWS({ type: "better_todo/native_todo_sidebar" });
+          if (this._nativeSidebar === request) this._nativeSidebar = { visible };
+        } catch {
+          if (this._nativeSidebar === request) this._nativeSidebar = { error: _nativeSidebarText(this.hass)[1] };
+        }
+      }
+
+      async _saveNativeSidebar(visible) {
+        const current = this._nativeSidebar;
+        if (!this.hass?.user?.is_admin || typeof current?.visible !== "boolean" || current.saving) return;
+        const request = { visible, saving: true };
+        this._nativeSidebar = request;
+        try {
+          const result = await this.hass.callWS({ type: "better_todo/native_todo_sidebar", visible });
+          this._nativeSidebar = { visible: result.visible };
+        } catch {
+          this._nativeSidebar = { visible: current.visible, error: _nativeSidebarText(this.hass)[2] };
+        }
+      }
+
+      _renderNativeSidebar() {
+        if (!this.hass?.user?.is_admin || !this._nativeSidebar) return "";
+        const { loading, visible, saving, error } = this._nativeSidebar;
+        return html`
+          ${loading ? html`<p class="settings-help" role="status">
+            ${this.hass.localize("ui.common.loading") || "Loading…"}
+          </p>` : ""}
+          ${typeof visible === "boolean" ? html`
+            <label class="cleanup-toggle">
+              <input type="checkbox" .checked=${visible} ?disabled=${saving}
+                @change=${(event) => this._saveNativeSidebar(event.target.checked)}>
+              ${_nativeSidebarText(this.hass)[0]}
+            </label>
+          ` : ""}
+          ${error ? html`<p class="settings-help" role="alert">${error}</p>` : ""}
+        `;
       }
 
       async _openIntegrationSettings() {
@@ -3258,6 +3309,7 @@
                 @click=${() => this._openSettingsSection(
                   this.hass?.user?.is_admin ? this._openIntegrationSettings : this._openExternalLists,
                 )}>${external}</button>
+              ${this._renderNativeSidebar()}
               <button type="button" class="board-button"
                 @click=${() => this.shadowRoot.querySelector(".panel-settings").close()}>${cancel}</button>
             </div>
@@ -3741,15 +3793,15 @@
             </aside>
             <main class="workspace">
               ${this._selectedEntityId ? isShopping ? html`
-                <better-todo-shopping-list-v170 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-shopping-list-v171 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-shopping-list-v170>
+                </better-todo-shopping-list-v171>
               ` : html`
-                <better-todo-task-list-v170 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-task-list-v171 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-task-list-v170>
+                </better-todo-task-list-v171>
               ` : html`<p>${this.hass?.localize("ui.panel.todo.no_lists") || "No lists found."}</p>`}
             </main>
             ${this._renderListSettings()}
@@ -3983,7 +4035,7 @@
       }
     }
 
-    customElements.define("better-todo-panel-v170", BetterTodoPanel);
+    customElements.define("better-todo-panel-v171", BetterTodoPanel);
   }
 
   // ── Registration entry point ────────────────────────────────────────────────
