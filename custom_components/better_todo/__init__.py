@@ -18,7 +18,6 @@ from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import config_validation as cv, entity_registry as er
 
 from .const import (
-    CONF_AUTO_LINK_ALEXA_SHOPPING,
     CONF_COMPLETED_CLEANUP_ENABLED,
     CONF_COMPLETED_RETENTION_MONTHS,
     CONF_SHOPPING_SYNC_SOURCES,
@@ -193,8 +192,6 @@ def _async_list_settings(
                         source for source in current_sources if source not in moved_sources
                     ]
             options[target_option] = target_ids
-            if shopping:
-                options.pop(CONF_AUTO_LINK_ALEXA_SHOPPING, None)
             if shopping and CONF_SHOPPING_SYNC_SOURCES in options:
                 options[CONF_SHOPPING_SYNC_SOURCES] = [
                     source for source in options[CONF_SHOPPING_SYNC_SOURCES] if source not in target_ids
@@ -218,7 +215,6 @@ def _async_list_settings(
                 if source.id not in options.get(CONF_SHOPPING_SYNC_TARGETS, []):
                     enabled_ids.append(source.id)
             options[CONF_SHOPPING_SYNC_SOURCES] = enabled_ids
-            options.pop(CONF_AUTO_LINK_ALEXA_SHOPPING, None)
         if "cleanup_enabled" in settings:
             options[CONF_COMPLETED_CLEANUP_ENABLED] = settings["cleanup_enabled"]
         if "retention_months" in settings:
@@ -255,8 +251,9 @@ def _async_list_settings(
     other_kind = "tasks" if shopping else "shopping"
     result["sync_targets"] = list(options.get(target_option, []))
     external_lists = []
+    configured = targets | enabled
     for item in registry.entities.values():
-        if not is_external_list(item) or item.disabled_by:
+        if not is_external_list(item) or (item.disabled_by and item.id not in configured):
             continue
         kind = alexa_list_kind(item)
         state = hass.states.get(item.entity_id)

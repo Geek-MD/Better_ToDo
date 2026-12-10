@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Offer a choice between Alexa Devices and a direct Amazon connection when Alexa Devices is absent.
 - Sync the built-in Alexa Shopping and To-do lists in both directions through the same per-list settings and deletion handling as Alexa Devices.
 
+### Changed
+
+- Choose which external lists to sync under Better ToDo Settings. New lists start without sync links, and existing selections are preserved.
+
 ## [1.6.0] - 2026-12-09
 
 ### Added

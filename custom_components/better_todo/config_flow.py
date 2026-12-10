@@ -12,7 +12,6 @@ from homeassistant.core import callback
 from homeassistant.util import slugify
 
 from .const import (
-    CONF_AUTO_LINK_ALEXA_SHOPPING,
     CONF_COMPLETED_CLEANUP_ENABLED,
     CONF_COMPLETED_RETENTION_MONTHS,
     CONF_STORAGE_KEY,
@@ -61,13 +60,9 @@ class BetterTodoConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore[call-arg]
             name = user_input[CONF_TODO_LIST_NAME]
             key = slugify(name)
             self._async_abort_entries_match({CONF_STORAGE_KEY: key})
-            first_list = not any(
-                getattr(entry, "unique_id", None) != ALEXA_DIRECT for entry in self._async_current_entries()
-            )
             return self.async_create_entry(
                 title=name,
                 data={CONF_TODO_LIST_NAME: name, CONF_STORAGE_KEY: key},
-                options={CONF_AUTO_LINK_ALEXA_SHOPPING: True} if first_list else {},
             )
 
         return self.async_show_form(step_id="task_list", data_schema=STEP_USER_DATA_SCHEMA)

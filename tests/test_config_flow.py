@@ -9,7 +9,6 @@ import voluptuous as vol
 from custom_components.better_todo.config_flow import BetterTodoConfigFlow
 from custom_components.better_todo.external_lists import ALEXA_DEVICES, ALEXA_DIRECT
 from custom_components.better_todo.const import (
-    CONF_AUTO_LINK_ALEXA_SHOPPING,
     CONF_COMPLETED_CLEANUP_ENABLED,
     CONF_COMPLETED_RETENTION_MONTHS,
     CONF_STORAGE_KEY,
@@ -43,14 +42,6 @@ async def test_step_user_creates_entry() -> None:
     assert result["title"] == "My Tasks"
     assert result["data"][CONF_TODO_LIST_NAME] == "My Tasks"
     assert result["data"][CONF_STORAGE_KEY] == "my_tasks"
-    assert result["options"] == {CONF_AUTO_LINK_ALEXA_SHOPPING: True}
-
-
-@pytest.mark.asyncio
-async def test_additional_lists_do_not_enable_automatic_shopping_sync(monkeypatch):
-    flow = BetterTodoConfigFlow()
-    monkeypatch.setattr(flow, "_async_current_entries", lambda: [SimpleNamespace()])
-    result = await flow.async_step_task_list({CONF_TODO_LIST_NAME: "Work"})
     assert result["options"] == {}
 
 

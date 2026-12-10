@@ -90,20 +90,93 @@ test("Alexa setup offers both providers only when neither is configured", async 
     },
   };
 
-  await panel._openPanelSettings();
+  await panel._loadAlexaStatus();
   const choices = renderContent(panel._renderAlexaSettings());
   assert.match(choices, /Instalar Alexa Devices/);
   assert.match(choices, /Conectar solo las listas/);
 
   status = { official: true, direct: false };
-  await panel._openPanelSettings();
+  await panel._loadAlexaStatus();
   assert.equal(panel._renderAlexaSettings(), "");
 
   status = { official: true, direct: true };
-  await panel._openPanelSettings();
+  await panel._loadAlexaStatus();
   const paused = renderContent(panel._renderAlexaSettings());
   assert.match(paused, /Alexa Devices tiene prioridad/);
   assert.doesNotMatch(paused, /Conectar solo las listas/);
+});
+
+test("external sync settings select a local list and save only explicit changes", async () => {
+  const Panel = loadPanel().get("better-todo-panel-v170");
+  const panel = new Panel();
+  const dialogs = new Set();
+  const requests = [];
+  const shopping = {
+    name: "Shopping", cleanup_enabled: true, retention_months: 1, shared_cleanup: true, sync_targets: [],
+    external_lists: [{
+      id: "alexa-shopping", entity_id: "todo.alexa_shopping", name: "Alexa shopping", can_link: true,
+    }],
+  };
+  const tasks = {
+    name: "Home", cleanup_enabled: true, retention_months: 1, shared_cleanup: false, sync_targets: ["alexa-tasks"],
+    external_lists: [{
+      id: "alexa-tasks", entity_id: "todo.alexa_tasks", name: "Alexa tasks", can_link: true,
+    }],
+  };
+  panel.shadowRoot = { querySelector: (name) => ({
+    get open() { return dialogs.has(name); },
+    showModal() { dialogs.add(name); },
+    close() { dialogs.delete(name); },
+  }) };
+  panel.hass = {
+    user: { is_admin: true },
+    locale: { language: "es" },
+    localize: () => "",
+    states: {
+      "todo.shopping": { entity_id: "todo.shopping", attributes: { better_todo_shopping_list: true } },
+      "todo.home": { entity_id: "todo.home", attributes: {} },
+      "todo.alexa_tasks": { entity_id: "todo.alexa_tasks", attributes: { better_todo_alexa_direct: true } },
+    },
+    entities: {
+      "todo.home": { platform: "better_todo" },
+      "todo.alexa_tasks": { platform: "better_todo" },
+    },
+    async callWS(message) {
+      requests.push(JSON.parse(JSON.stringify(message)));
+      if (message.type === "better_todo/alexa_status") return { official: false, direct: true };
+      const config = message.entity_id === "todo.shopping" ? shopping : tasks;
+      if (message.settings) config.sync_targets = message.settings.sync_targets;
+      return { ...config };
+    },
+  };
+  panel._selectedEntityId = "todo.shopping";
+  panel._openPanelSettings();
+  assert.match(renderContent(panel.render()), /Sincronizar listas externas/);
+  await panel._openSettingsSection(panel._openSyncSettings);
+  assert.ok(dialogs.has(".list-settings"));
+  assert.equal(panel._getLocalLists().length, 2);
+  assert.equal(panel._listSettings.targets.size, 0);
+  assert.match(renderContent(panel._renderListSettings()), /Sincronizar listas externas[\s\S]*Alexa shopping/);
+  assert.doesNotMatch(renderContent(panel._renderListSettings()), /Limpieza automática/);
+  assert.ok(requests.every((request) => !request.settings));
+
+  panel._listSettings.targets.add("alexa-shopping");
+  await panel._saveListSettings({ preventDefault() {} });
+  assert.deepEqual(requests.at(-1), {
+    type: "better_todo/list_settings", entity_id: "todo.shopping", settings: { sync_targets: ["alexa-shopping"] },
+  });
+  assert.ok(dialogs.has(".list-settings"));
+
+  await panel._loadListSettings("todo.home", true);
+  assert.ok(panel._listSettings.targets.has("alexa-tasks"));
+  panel._listSettings.targets.clear();
+  await panel._saveListSettings({ preventDefault() {} });
+  assert.deepEqual(requests.at(-1), {
+    type: "better_todo/list_settings", entity_id: "todo.home", settings: { sync_targets: [] },
+  });
+  assert.deepEqual([...shopping.sync_targets], ["alexa-shopping"]);
+  panel._closeListSettings();
+  assert.ok(!dialogs.has(".list-settings"));
 });
 
 test("suggestions appear below shopping progress and use separate actions", async () => {

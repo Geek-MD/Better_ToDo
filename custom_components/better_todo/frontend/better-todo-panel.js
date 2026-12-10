@@ -219,6 +219,16 @@
       fr: ["Paramètres", "Listes externes", "Afficher dans le panneau", "La visibilité est enregistrée dans ce navigateur.", "Aucune liste externe trouvée."],
       pt: ["Configurações", "Listas externas", "Mostrar no painel", "A visibilidade é salva neste navegador.", "Nenhuma lista externa encontrada."],
     };
+    const _externalSyncLabels = {
+      en: ["External list sync", "Better ToDo list", "Choose which external lists to sync with this list. Clear a selection and save to stop syncing it.", "Create a Better ToDo list to start syncing.", "Save your changes before choosing another list.", "Changes saved"],
+      es: ["Sincronizar listas externas", "Lista de Better ToDo", "Elige qué listas externas quieres sincronizar con esta lista. Desmarca una opción y guarda para detener su sincronización.", "Crea una lista de Better ToDo para configurar la sincronización.", "Guarda los cambios antes de elegir otra lista.", "Cambios guardados"],
+      de: ["Externe Listen synchronisieren", "Better ToDo-Liste", "Wähle die externen Listen aus, die du synchronisieren möchtest. Entferne eine Auswahl und speichere, um die Synchronisierung zu beenden.", "Erstelle eine Better ToDo-Liste, um die Synchronisierung einzurichten.", "Speichere deine Änderungen, bevor du eine andere Liste auswählst.", "Änderungen gespeichert"],
+      fr: ["Synchroniser des listes externes", "Liste Better ToDo", "Choisissez les listes externes à synchroniser. Décochez une liste et enregistrez pour arrêter sa synchronisation.", "Créez une liste Better ToDo pour configurer la synchronisation.", "Enregistrez vos modifications avant de choisir une autre liste.", "Modifications enregistrées"],
+      pt: ["Sincronizar listas externas", "Lista do Better ToDo", "Escolha quais listas externas deseja sincronizar. Desmarque uma lista e salve para interromper a sincronização.", "Crie uma lista do Better ToDo para configurar a sincronização.", "Salve as alterações antes de escolher outra lista.", "Alterações salvas"],
+    };
+    const _externalSyncText = (hass) =>
+      _externalSyncLabels[hass?.locale?.language?.split("-")[0]] || _externalSyncLabels.en;
+
     const _integrationNames = new Map([
       ["alexa_devices", "Alexa Devices"], ["alexa_direct", "Amazon Alexa"], ["bring", "Bring!"], ["caldav", "CalDAV"],
       ["local_todo", "Local To-do"], ["mealie", "Mealie"],
@@ -2880,9 +2890,11 @@
         );
       }
 
-      async _openPanelSettings() {
+      _openPanelSettings() {
         this.shadowRoot.querySelector(".panel-settings").showModal();
-        if (!this.hass?.user?.is_admin) return;
+      }
+
+      async _loadAlexaStatus() {
         this._alexaStatus = null;
         try {
           this._alexaStatus = await this.hass.callWS({ type: "better_todo/alexa_status" });
@@ -2900,14 +2912,14 @@
         const [install, connect, choose, linked, paused, failed, loading] = spanish ? [
           "Instalar Alexa Devices", "Conectar solo las listas",
           "Elige cómo sincronizar Compras y Tareas con Alexa en ambos sentidos.",
-          "Selecciona las listas de Alexa en Sincronización bidireccional, dentro de los ajustes de cada lista.",
-          "Alexa Devices tiene prioridad. Selecciona sus listas en los ajustes de Compras y Tareas.",
+          "Para activar la sincronización, selecciona las listas de Alexa en Sincronización bidireccional.",
+          "Alexa Devices tiene prioridad. Selecciona sus listas en Sincronización bidireccional.",
           "No se pudo comprobar la conexión de Alexa.", "Comprobando conexión…",
         ] : [
           "Set up Alexa Devices", "Connect lists only",
           "Choose how to sync Alexa Shopping and To-do lists in both directions.",
-          "Select the Alexa lists under Two-way sync in each list’s settings.",
-          "Alexa Devices takes priority. Select its lists in Shopping and To-do list settings.",
+          "Select the Alexa lists under Two-way sync to start syncing.",
+          "Alexa Devices takes priority. Select its lists under Two-way sync.",
           "Could not check the Alexa connection.", "Checking connection…",
         ];
         if (!this._alexaStatus) return html`<p class="settings-help" role="status">${loading}</p>`;
@@ -2993,7 +3005,10 @@
                 @click=${() => this._openSettingsSection(this._openAppearance)}>${appearance}</button>
               <button type="button" class="board-button"
                 @click=${() => this._openSettingsSection(this._openExternalLists)}>${external}</button>
-              ${this._renderAlexaSettings()}
+              ${this.hass?.user?.is_admin ? html`
+                <button type="button" class="board-button"
+                  @click=${() => this._openSettingsSection(this._openSyncSettings)}>${_externalSyncText(this.hass)[0]}</button>
+              ` : ""}
               <button type="button" class="board-button"
                 @click=${() => this.shadowRoot.querySelector(".panel-settings").close()}>${cancel}</button>
             </div>
@@ -3036,20 +3051,40 @@
           (_canAssignTasks(this.hass, entityId) || this._isShoppingList(entityId)));
       }
 
-      async _openListSettings() {
+      _openListSettings() {
         if (!this._canConfigureList || this._listSettings) return;
-        const request = { entityId: this._selectedEntityId, loading: true };
+        return this._loadListSettings(this._selectedEntityId);
+      }
+
+      _getLocalLists() {
+        return this._getTodoLists().filter(({ entity_id: id }) =>
+          _canAssignTasks(this.hass, id) || this._isShoppingList(id),
+        );
+      }
+
+      async _openSyncSettings() {
+        if (!this.hass?.user?.is_admin || this._listSettings) return;
+        const lists = this._getLocalLists();
+        const selected = lists.find((list) => list.entity_id === this._selectedEntityId) || lists[0];
+        await Promise.all([this._loadAlexaStatus(), this._loadListSettings(selected?.entity_id, true)]);
+      }
+
+      async _loadListSettings(entityId, syncOnly = false) {
+        const request = { entityId, syncOnly, loading: Boolean(entityId) };
         this._listSettings = request;
         await this.updateComplete;
         if (this._listSettings !== request) return;
-        this.shadowRoot.querySelector(".list-settings").showModal();
+        const dialog = this.shadowRoot.querySelector(".list-settings");
+        if (!dialog.open) dialog.showModal();
+        if (!entityId) return;
         try {
           const result = await this.hass.callWS({
             type: "better_todo/list_settings", entity_id: request.entityId,
           });
           if (this._listSettings !== request) return;
           this._listSettings = {
-            entityId: request.entityId,
+            entityId,
+            syncOnly,
             original: result,
             name: result.name,
             enabled: result.cleanup_enabled,
@@ -3061,10 +3096,10 @@
               .map((list) => list.entity_id)),
           };
           await this.updateComplete;
-          this.shadowRoot.querySelector("#better-todo-list-name")?.focus();
+          if (!syncOnly) this.shadowRoot.querySelector("#better-todo-list-name")?.focus();
         } catch {
           if (this._listSettings === request) {
-            this._listSettings = { error: _listSettingsText(this.hass)[8] };
+            this._listSettings = { entityId, syncOnly, error: _listSettingsText(this.hass)[8] };
           }
         }
       }
@@ -3074,17 +3109,9 @@
         this._listSettings = null;
       }
 
-      async _saveListSettings(event) {
-        event.preventDefault();
-        const current = this._listSettings;
-        const name = current?.name?.trim();
-        if (!name || current.saving) return;
-        const months = current.custom ? current.months : 1;
-        if (current.enabled && (!Number.isInteger(months) || months < 1)) return;
+      _syncSettingsChanges(current) {
+        if (!current?.original) return {};
         const settings = {};
-        if (name !== current.original.name) settings.name = name;
-        if (current.enabled !== current.original.cleanup_enabled) settings.cleanup_enabled = current.enabled;
-        if (current.enabled && months !== current.original.retention_months) settings.retention_months = months;
         const previousTargets = new Set(current.original.sync_targets || []);
         if (current.targets.size !== previousTargets.size ||
           [...current.targets].some((id) => !previousTargets.has(id))) {
@@ -3099,6 +3126,22 @@
             settings.shopping_sync_sources = [...sources];
           }
         }
+        return settings;
+      }
+
+      async _saveListSettings(event) {
+        event.preventDefault();
+        const current = this._listSettings;
+        if (!current?.original || current.saving) return;
+        const settings = this._syncSettingsChanges(current);
+        if (!current.syncOnly) {
+          const name = current.name.trim();
+          const months = current.custom ? current.months : 1;
+          if (!name || (current.enabled && (!Number.isInteger(months) || months < 1))) return;
+          if (name !== current.original.name) settings.name = name;
+          if (current.enabled !== current.original.cleanup_enabled) settings.cleanup_enabled = current.enabled;
+          if (current.enabled && months !== current.original.retention_months) settings.retention_months = months;
+        }
         if (!Object.keys(settings).length) {
           this._closeListSettings();
           return;
@@ -3106,10 +3149,22 @@
         const request = { ...current, saving: true, error: "" };
         this._listSettings = request;
         try {
-          await this.hass.callWS({
+          const result = await this.hass.callWS({
             type: "better_todo/list_settings", entity_id: current.entityId, settings,
           });
-          if (this._listSettings === request) this._closeListSettings();
+          if (this._listSettings !== request) return;
+          if (current.syncOnly) {
+            this._listSettings = {
+              ...current,
+              original: result,
+              targets: new Set(result.sync_targets || []),
+              sources: new Set((result.external_lists || []).filter((list) => list.enabled)
+                .map((list) => list.entity_id)),
+              saved: true,
+            };
+          } else {
+            this._closeListSettings();
+          }
         } catch {
           if (this._listSettings === request) {
             this._listSettings = { ...current, error: _listSettingsText(this.hass)[9] };
@@ -3122,6 +3177,9 @@
         const current = this._listSettings;
         const L = (key, fallback) => this.hass?.localize(key) || fallback;
         const language = this.hass?.locale?.language?.split("-")[0];
+        const [externalSyncTitle, localListLabel, optionalSyncHelp, createListHelp, pendingSyncHelp, syncSaved] =
+          _externalSyncText(this.hass);
+        const syncChanged = current?.syncOnly && Object.keys(this._syncSettingsChanges(current)).length > 0;
         const syncLabel = ({
           es: "Sincronización bidireccional", de: "Bidirektionale Synchronisierung",
           fr: "Synchronisation bidirectionnelle", pt: "Sincronização bidirecional",
@@ -3164,10 +3222,24 @@
               if (!this._listSettings?.saving) this._closeListSettings();
             }}>
             ${current ? html`
-              <h2 id="better-todo-list-settings-title">${title}</h2>
+              <h2 id="better-todo-list-settings-title">${current.syncOnly ? externalSyncTitle : title}</h2>
               <form @submit=${this._saveListSettings}>
+                ${current.syncOnly ? html`
+                  ${current.entityId ? html`
+                    <label for="better-todo-sync-list">${localListLabel}</label>
+                    <select id="better-todo-sync-list" ?disabled=${current.saving || syncChanged}
+                      @change=${(event) => this._loadListSettings(event.target.value, true)}>
+                      ${this._getLocalLists().map((list) => html`
+                        <option value=${list.entity_id} .selected=${list.entity_id === current.entityId}>
+                          ${_computeStateName(list)}
+                        </option>
+                      `)}
+                    </select>
+                    <p class="settings-help">${syncChanged ? pendingSyncHelp : optionalSyncHelp}</p>
+                  ` : html`<p class="settings-help">${createListHelp}</p>`}
+                ` : ""}
                 ${current.loading ? html`<p role="status">${L("ui.common.loading", "Loading…")}</p>` : ""}
-                ${current.name !== undefined ? html`
+                ${current.name !== undefined && !current.syncOnly ? html`
                   <fieldset ?disabled=${current.saving}>
                     <label for="better-todo-list-name">${name}</label>
                     <input id="better-todo-list-name" name="name" .value=${current.name} required
@@ -3193,6 +3265,8 @@
                     ` : ""}
                     ${current.sharedCleanup ? html`<p class="settings-help">${shared}</p>` : ""}
                   </fieldset>
+                ` : ""}
+                ${current.original ? html`
                   <fieldset ?disabled=${current.saving}>
                     <legend>${syncLabel}</legend>
                     <p class="settings-help">${syncHelp}</p>
@@ -3237,11 +3311,16 @@
                   ` : ""}
                 ` : ""}
                 ${current.error ? html`<p role="alert">${current.error}</p>` : ""}
+                ${current.saved && !syncChanged && !current.error
+                  ? html`<p role="status">${syncSaved}</p>` : ""}
+                ${current.syncOnly ? this._renderAlexaSettings() : ""}
                 <div class="settings-actions">
                   <button type="button" class="board-button" ?disabled=${current.saving}
-                    @click=${this._closeListSettings}>${L("ui.common.cancel", "Cancel")}</button>
-                  ${current.name !== undefined ? html`
-                    <button type="submit" class="board-button primary" ?disabled=${current.saving || !current.name.trim()}>
+                    @click=${this._closeListSettings}>${current.syncOnly && !syncChanged
+                      ? L("ui.common.close", "Close") : L("ui.common.cancel", "Cancel")}</button>
+                  ${current.original ? html`
+                    <button type="submit" class="board-button primary"
+                      ?disabled=${current.saving || (current.syncOnly ? !syncChanged : !current.name.trim())}>
                       ${L("ui.common.save", "Save")}
                     </button>
                   ` : ""}

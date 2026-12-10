@@ -64,16 +64,16 @@ The panel uses Home Assistant’s language and works in English, Spanish, Portug
 
 ## Connect Amazon Alexa
 
-**If Alexa Devices is already configured**, open **List settings → Two-way sync** for the Better ToDo list you want to link and select its matching Alexa list. [Alexa Devices documentation](https://www.home-assistant.io/integrations/alexa_devices/)
+**If Alexa Devices is already configured**, open **Better ToDo → Settings → External list sync**, choose your Better ToDo list, and select its matching Alexa list under **Two-way sync**. [Alexa Devices documentation](https://www.home-assistant.io/integrations/alexa_devices/)
 
-**If Alexa Devices is absent**, open **Better ToDo → Settings → Amazon Alexa** and choose one of these options.
+**If Alexa Devices is absent**, open **Better ToDo → Settings → External list sync** and choose one of these options.
 
 | Option | What it does |
 |---|---|
 | **Set up Alexa Devices** | Opens Home Assistant’s Alexa Devices setup. After setup, select the lists in Better ToDo. |
 | **Connect lists only** | Opens the Better To-do setup wizard. Choose **Connect Amazon Alexa lists**, then sign in to Amazon with a current code from your authenticator app. This connection exposes the built-in Shopping and To-do lists. |
 
-In Better ToDo, link Alexa Shopping to **Shopping List** and Alexa To-do to the task list of your choice. Each external list can be linked to one Better ToDo list. On a new installation, Shopping links automatically when there’s one compatible Alexa Shopping List available. Existing installations keep their saved selections.
+In Better ToDo, link Alexa Shopping to **Shopping List** and Alexa To-do to the task list of your choice. Each external list can be linked to one Better ToDo list. Sync starts when you select a list and save. Existing installations keep their saved selections.
 
 The direct connection checks for updates about once a minute. Better ToDo saves the Amazon session in Home Assistant. If Amazon asks you to sign in again, finish reauthentication in **Settings → Devices & services**. The lists-only connection uses the Alexa web service through `aioamazondevices` and was tested with Home Assistant 2026.12.
 
@@ -81,7 +81,7 @@ Alexa Devices takes precedence if you configure it later. To resume the direct c
 
 ## Sync other lists
 
-In **Better ToDo**, select the list you want to connect, open **List settings**, and choose how it should work with the external list.
+Open **Better ToDo → Settings → External list sync** and choose a Better ToDo list. Select the external lists you want to sync and save. To stop syncing a list, clear its selection and save. You can also change these selections from **List settings**.
 
 | Setting | Where to find it | What it syncs |
 |---|---|---|
@@ -108,7 +108,7 @@ Use **Sync now** in the Companion app to check the pairing. iOS controls when ba
 
 ### Troubleshoot Alexa sync
 
-Check that the matching Alexa list is selected under **List settings → Two-way sync**. If there are no compatible destinations, confirm that Home Assistant exposes a writable `todo.*` entity for the list. If a destination is in use, check the settings for your other lists.
+Check that the matching Alexa list is selected under **Settings → External list sync → Two-way sync**. If there are no compatible destinations, confirm that Home Assistant exposes a writable `todo.*` entity for the list. If a destination is in use, check the settings for your other lists.
 
 To trace an Alexa export, enable debug logging from the Better To-do integration menu, reproduce the issue, and download the log. Look for the sync mode, destination entity ID, and `Alexa export` lines. Those entries show whether Alexa acknowledged creation and whether Better ToDo found the remote item ID.
 
