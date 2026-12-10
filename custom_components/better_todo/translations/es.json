@@ -3,21 +3,51 @@
     "todo": {
       "shopping_list": {
         "name": "Lista de la compra"
+      },
+      "alexa_shop": {
+        "name": "Lista de compras de Amazon Alexa"
+      },
+      "alexa_todo": {
+        "name": "Lista de tareas de Amazon Alexa"
       }
     }
   },
   "config": {
     "step": {
       "user": {
+        "title": "Better ToDo",
+        "menu_options": {
+          "task_list": "Crear una lista de Better ToDo",
+          "alexa": "Conectar las listas de Amazon Alexa"
+        }
+      },
+      "task_list": {
         "data": {
           "todo_list_name": "Nombre de la lista de tareas"
         },
         "description": "Introduce el nombre de tu lista de Better To-do.",
         "title": "Crear una lista de Better To-do"
+      },
+      "alexa": {
+        "title": "Conectar las listas de Amazon Alexa",
+        "description": "Inicia sesión con tu cuenta de Amazon e introduce un código vigente de tu aplicación de autenticación. Better ToDo guarda la sesión de Amazon en Home Assistant.",
+        "data": {
+          "alexa_email": "Correo de la cuenta de Amazon",
+          "password": "Contraseña de Amazon",
+          "otp": "Código de autenticación"
+        }
       }
     },
     "abort": {
-      "already_configured": "Esta lista de tareas ya está configurada."
+      "already_configured": "Esta lista de tareas ya está configurada.",
+      "alexa_devices_configured": "Usa Alexa Devices para sincronizar tus listas de Alexa.",
+      "alexa_dependency": "El cliente de Amazon Alexa no está disponible en esta instalación de Home Assistant.",
+      "alexa_no_lists": "Amazon no devolvió una lista de compras ni de tareas.",
+      "alexa_wrong_account": "Inicia sesión con la cuenta de Amazon que vinculaste originalmente a Better ToDo."
+    },
+    "error": {
+      "alexa_invalid_auth": "Amazon rechazó el inicio de sesión. Revisa la contraseña e introduce un código nuevo.",
+      "alexa_cannot_connect": "No se pudieron leer las listas de Amazon Alexa. Inténtalo de nuevo."
     }
   },
   "options": {
@@ -44,6 +74,9 @@
           "completed_retention_months": "Las tareas se eliminan una vez transcurridos estos meses desde su fecha de finalización."
         }
       }
+    },
+    "abort": {
+      "alexa_list_settings": "Vincula las listas de Alexa en Sincronización bidireccional, dentro de los ajustes de cada lista de Better ToDo."
     }
   },
   "services": {

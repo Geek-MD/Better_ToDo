@@ -29,7 +29,7 @@
   function _definePanel() {
     // Keep this release's tags separate from older bundles already registered
     // by Home Assistant in the same browser tab.
-    if (customElements.get("better-todo-panel-v160")) return;
+    if (customElements.get("better-todo-panel-v170")) return;
 
     const LitElement = _getLitElementBase();
     if (!LitElement) return;
@@ -220,7 +220,7 @@
       pt: ["Configurações", "Listas externas", "Mostrar no painel", "A visibilidade é salva neste navegador.", "Nenhuma lista externa encontrada."],
     };
     const _integrationNames = new Map([
-      ["alexa_devices", "Alexa Devices"], ["bring", "Bring!"], ["caldav", "CalDAV"],
+      ["alexa_devices", "Alexa Devices"], ["alexa_direct", "Amazon Alexa"], ["bring", "Bring!"], ["caldav", "CalDAV"],
       ["local_todo", "Local To-do"], ["mealie", "Mealie"],
     ]);
     const _shoppingImportLabels = {
@@ -277,8 +277,13 @@
         (entry.translation_key === "shopping_list" || entry.unique_id?.includes("default_shopping_list"));
     }
 
+    function _isDirectAlexa(hass, entityId) {
+      return Boolean(hass?.states?.[entityId]?.attributes?.better_todo_alexa_direct ||
+        hass?.entities?.[entityId]?.unique_id?.startsWith("alexa_direct:"));
+    }
+
     function _canAssignTasks(hass, entityId) {
-      if (_isBetterTodoShoppingList(hass, entityId)) return false;
+      if (_isBetterTodoShoppingList(hass, entityId) || _isDirectAlexa(hass, entityId)) return false;
       const attributes = hass?.states?.[entityId]?.attributes;
       // Older or refreshed state snapshots need not include an empty map.
       return attributes?.task_assignees !== undefined ||
@@ -1621,7 +1626,7 @@
       }
     }
 
-    customElements.define("better-todo-task-dialog-v160", BetterTodoTaskDialog);
+    customElements.define("better-todo-task-dialog-v170", BetterTodoTaskDialog);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoTaskList
@@ -1812,7 +1817,7 @@
       }
 
       _dialog() {
-        return this.shadowRoot?.querySelector("better-todo-task-dialog-v160");
+        return this.shadowRoot?.querySelector("better-todo-task-dialog-v170");
       }
 
       _openCreate() {
@@ -2055,14 +2060,14 @@
               : html`<p role="status">${this._itemsError ? _boardText(this.hass)[9] : loading}</p>`)
             : (this._card || html`<p role="status">${loading}</p>`)}
           ${this._actionError ? html`<p role="alert">${this._actionError}</p>` : ""}
-          <better-todo-task-dialog-v160
+          <better-todo-task-dialog-v170
             .hass=${this.hass}
             .entityId=${this.entityId}
             .supportsAssignment=${own}
             .users=${this._users}
             .usersError=${this._usersError}
             @item-saved=${() => this._fetchItems()}
-          ></better-todo-task-dialog-v160>
+          ></better-todo-task-dialog-v170>
         `;
       }
 
@@ -2123,7 +2128,7 @@
       }
     }
 
-    customElements.define("better-todo-task-list-v160", BetterTodoTaskList);
+    customElements.define("better-todo-task-list-v170", BetterTodoTaskList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoShoppingList
@@ -2743,7 +2748,7 @@
       }
     }
 
-    customElements.define("better-todo-shopping-list-v160", BetterTodoShoppingList);
+    customElements.define("better-todo-shopping-list-v170", BetterTodoShoppingList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoPanel
@@ -2782,6 +2787,7 @@
           _listError: { state: true },
           _listSettings: { state: true },
           _externalLists: { state: true },
+          _alexaStatus: { state: true },
           _hiddenLists: { state: true },
           _panelTheme: { state: true },
           _themePreview: { state: true },
@@ -2869,12 +2875,56 @@
         return this._getTodoLists().filter((list) =>
           !this._hiddenLists.has(list.entity_id)
           || this._isShoppingList(list.entity_id)
-          || this.hass?.entities?.[list.entity_id]?.platform === "better_todo"
+          || (this.hass?.entities?.[list.entity_id]?.platform === "better_todo"
+            && !_isDirectAlexa(this.hass, list.entity_id))
         );
       }
 
-      _openPanelSettings() {
+      async _openPanelSettings() {
         this.shadowRoot.querySelector(".panel-settings").showModal();
+        if (!this.hass?.user?.is_admin) return;
+        this._alexaStatus = null;
+        try {
+          this._alexaStatus = await this.hass.callWS({ type: "better_todo/alexa_status" });
+        } catch {
+          this._alexaStatus = { error: true };
+        }
+      }
+
+      _renderAlexaSettings() {
+        if (!this.hass?.user?.is_admin) return "";
+        const { official, direct, error } = this._alexaStatus || {};
+        if (official && !direct) return "";
+
+        const spanish = this.hass.locale?.language?.split("-")[0] === "es";
+        const [install, connect, choose, linked, paused, failed, loading] = spanish ? [
+          "Instalar Alexa Devices", "Conectar solo las listas",
+          "Elige cómo sincronizar Compras y Tareas con Alexa en ambos sentidos.",
+          "Selecciona las listas de Alexa en Sincronización bidireccional, dentro de los ajustes de cada lista.",
+          "Alexa Devices tiene prioridad. Selecciona sus listas en los ajustes de Compras y Tareas.",
+          "No se pudo comprobar la conexión de Alexa.", "Comprobando conexión…",
+        ] : [
+          "Set up Alexa Devices", "Connect lists only",
+          "Choose how to sync Alexa Shopping and To-do lists in both directions.",
+          "Select the Alexa lists under Two-way sync in each list’s settings.",
+          "Alexa Devices takes priority. Select its lists in Shopping and To-do list settings.",
+          "Could not check the Alexa connection.", "Checking connection…",
+        ];
+        if (!this._alexaStatus) return html`<p class="settings-help" role="status">${loading}</p>`;
+        return html`
+          <fieldset class="external-list-options">
+            <legend>Amazon Alexa</legend>
+            <p class="settings-help">${error ? failed : official ? paused : direct ? linked : choose}</p>
+            ${!official && !direct && !error ? html`
+              <div class="settings-sections">
+                <a class="board-button" target="_blank" rel="noopener noreferrer"
+                  href="/config/integrations/dashboard/add?domain=alexa_devices">${install}</a>
+                <a class="board-button" target="_blank" rel="noopener noreferrer"
+                  href="/config/integrations/dashboard/add?domain=better_todo">${connect}</a>
+              </div>
+            ` : ""}
+          </fieldset>
+        `;
       }
 
       _openSettingsSection(open) {
@@ -2886,7 +2936,8 @@
         if (this._externalLists) return;
         const byIntegration = new Map();
         for (const state of this._getTodoLists()) {
-          const platform = this.hass.entities?.[state.entity_id]?.platform;
+          const platform = _isDirectAlexa(this.hass, state.entity_id)
+            ? "alexa_direct" : this.hass.entities?.[state.entity_id]?.platform;
           if (platform === "better_todo" || this._isShoppingList(state.entity_id)) continue;
           const domain = platform || "";
           if (!byIntegration.has(domain)) byIntegration.set(domain, []);
@@ -2942,6 +2993,7 @@
                 @click=${() => this._openSettingsSection(this._openAppearance)}>${appearance}</button>
               <button type="button" class="board-button"
                 @click=${() => this._openSettingsSection(this._openExternalLists)}>${external}</button>
+              ${this._renderAlexaSettings()}
               <button type="button" class="board-button"
                 @click=${() => this.shadowRoot.querySelector(".panel-settings").close()}>${cancel}</button>
             </div>
@@ -3294,9 +3346,12 @@
         let flowId;
         const L = (key, fallback) => this.hass.localize(key) || fallback;
         try {
-          const flow = await this.hass.callApi("POST", url, { handler: "better_todo" });
+          let flow = await this.hass.callApi("POST", url, { handler: "better_todo" });
           flowId = flow.flow_id;
-          if (flow.type !== "form" || flow.step_id !== "user") {
+          if (flow.type === "menu") {
+            flow = await this.hass.callApi("POST", `${url}/${flowId}`, { next_step_id: "task_list" });
+          }
+          if (flow.type !== "form" || !["task_list", "user"].includes(flow.step_id)) {
             throw new Error(L("ui.common.error", "Could not create list"));
           }
           const result = await this.hass.callApi("POST", `${url}/${flowId}`, { todo_list_name: name });
@@ -3403,15 +3458,15 @@
             </aside>
             <main class="workspace">
               ${this._selectedEntityId ? isShopping ? html`
-                <better-todo-shopping-list-v160 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-shopping-list-v170 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-shopping-list-v160>
+                </better-todo-shopping-list-v170>
               ` : html`
-                <better-todo-task-list-v160 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-task-list-v170 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-task-list-v160>
+                </better-todo-task-list-v170>
               ` : html`<p>${this.hass?.localize("ui.panel.todo.no_lists") || "No lists found."}</p>`}
             </main>
             ${this._renderListSettings()}
@@ -3629,7 +3684,7 @@
       }
     }
 
-    customElements.define("better-todo-panel-v160", BetterTodoPanel);
+    customElements.define("better-todo-panel-v170", BetterTodoPanel);
   }
 
   // ── Registration entry point ────────────────────────────────────────────────

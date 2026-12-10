@@ -96,9 +96,15 @@ def linked_lists(tmp_path, mock_hass, monkeypatch):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("shopping", [True, False])
-async def test_explicit_deletion_retries_linked_alexa_item_after_restart(linked_lists, shopping):
-    restart, _, remote, writes, _ = linked_lists
+@pytest.mark.parametrize("direct", [False, True])
+async def test_explicit_deletion_retries_linked_alexa_item_after_restart(linked_lists, shopping, direct):
+    restart, destinations, remote, writes, _ = linked_lists
     local, sync = await restart(shopping=shopping)
+    if direct:
+        destinations["amazon-id"].platform = "better_todo"
+        kind = "shop" if shopping else "todo"
+        destinations["amazon-id"].unique_id = f"alexa_direct:{kind}:entry:list"
+        sync._hass.config_entries.async_entries.return_value = []
     local._list_sync = sync
     await local.async_create_todo_item(TodoItem(summary="Leche"))
     uid = next(iter(local.sync_items()))

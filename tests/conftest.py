@@ -37,6 +37,7 @@ def _register_ha_stubs() -> None:
     ha_cfg = types.ModuleType("homeassistant.config_entries")
 
     class ConfigEntry:
+        unique_id = None
         runtime_data = None
         options = {}
 

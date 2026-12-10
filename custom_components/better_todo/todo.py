@@ -90,6 +90,7 @@ from .const import (
     SHOPPING_HISTORY_STORAGE_PATH,
     STORAGE_PATH,
 )
+from .external_lists import ALEXA_DIRECT
 from .list_sync import ListSync
 from .shopping_suggestions import Purchase, PurchaseHistory
 from .shopping_sync import ShoppingSync
@@ -706,6 +707,18 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up the Better To-do todo platform."""
+    if config_entry.unique_id == ALEXA_DIRECT:
+        if (coordinator := config_entry.runtime_data) is None:
+            return
+        from homeassistant.helpers.importlib import async_import_module
+
+        alexa_todo = await async_import_module(hass, f"{__package__}.alexa_todo")
+        async_add_entities(
+            alexa_todo.AlexaTodoList(coordinator, item.id, item.list_type.value.lower())
+            for item in coordinator.lists
+        )
+        return
+
     store: BetterTodoListStore = config_entry.runtime_data
 
     # Load .ics in an executor so we don't block the event loop

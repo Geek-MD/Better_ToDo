@@ -23,9 +23,9 @@ from homeassistant.helpers.event import (
 from .const import (
     CONF_SHOPPING_SYNC_SOURCES,
     CONF_SHOPPING_SYNC_TARGETS,
-    DOMAIN,
     SHOPPING_SYNC_STORAGE_PATH,
 )
+from .external_lists import is_external_list
 from .store import BetterTodoListStore
 
 if TYPE_CHECKING:
@@ -155,8 +155,7 @@ class ShoppingSync:
             registry = er.async_get(self._hass)
             entities = {
                 source: entry.entity_id for source in self._enabled_sources
-                if (entry := registry.async_get(source)) and entry.domain == "todo"
-                and entry.platform != DOMAIN
+                if (entry := registry.async_get(source)) and is_external_list(entry)
             }
             _LOGGER.debug(
                 "Sync mode=%s configured=%d resolved=%d",

@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.0] - 2026-12-10
+
+### Added
+
+- Offer a choice between Alexa Devices and a direct Amazon connection when Alexa Devices is absent.
+- Sync the built-in Alexa Shopping and To-do lists in both directions through the same per-list settings and deletion handling as Alexa Devices.
+
 ## [1.6.0] - 2026-12-09
 
 ### Added

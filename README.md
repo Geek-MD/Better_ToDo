@@ -22,7 +22,7 @@ A custom Home Assistant integration that provides a **local, file-based to-do li
 
 It builds on the built-in Local To-do integration. When you complete a recurring task, Better ToDo keeps the finished occurrence in the list and schedules the next one. [Local To-do documentation](https://www.home-assistant.io/integrations/local_todo)
 
-Version **1.6.0** adds purchase suggestions based on recurring patterns in your Better ToDo Shopping List.
+Version **1.7.0** adds an Amazon Alexa connection for two-way syncing of Shopping and To-do lists.
 
 ---
 
@@ -62,7 +62,7 @@ Version **1.6.0** adds purchase suggestions based on recurring patterns in your 
 | Requirement | Minimum version |
 |-------------|----------------|
 | Home Assistant | 2024.11.0 |
-| HACS | 1.6.0 |
+| HACS | 1.7.0 |
 
 ---
 
@@ -161,7 +161,7 @@ Select **✓** to add the product with its last quantity and unit. It goes to th
 
 ### Import purchases and report completions
 
-1. Install and configure the provider in Home Assistant. Examples include Alexa Devices, Bring!, Mealie, Local To-do, and writable CalDAV task lists such as Nextcloud. Availability depends on your Home Assistant version and the provider exposing a writable `todo.*` entity. For Alexa, use Alexa Devices with to-do list support.
+1. Install and configure the provider in Home Assistant. Examples include Alexa Devices, Bring!, Mealie, Local To-do, and writable CalDAV task lists such as Nextcloud. Availability depends on your Home Assistant version and the provider exposing a writable `todo.*` entity. For Alexa, see [Connect Amazon Alexa](#connect-amazon-alexa).
 2. As a Home Assistant administrator, select **Shopping List → List settings** in Better ToDo.
 3. Under **Import purchases**, select the source lists and save. Better ToDo imports their pending items using its usual category, quantity, and unit defaults. A destination selected under **Two-way sync** already imports items and is omitted from the separate import choices.
 4. Use **Settings → External lists → Show in panel** to control whether an external list appears in the Better ToDo sidebar and compact list picker. Visibility is saved in this browser and works independently of sync.
@@ -188,6 +188,13 @@ If the Alexa To-do List was previously set to import into Shopping, selecting it
 - Home Assistant's add action does not return an item ID. For Alexa, Better ToDo sends the final title and compares the IDs before and after creation. If there are multiple possible matches, it leaves the link pending. Other destinations can briefly show a unique `BTD sync …` title while Better ToDo confirms the ID.
 
 With Apple Reminders, select the writable Home Assistant list that the Companion app pairs with Apple Reminders. Use that list as the destination in Better ToDo. A direct Companion pairing with the Better ToDo entity already has its own two-way sync.
+
+#### Connect Amazon Alexa
+
+- When **Alexa Devices** is configured, select its lists under **List settings → Two-way sync**.
+- If it is absent, open **Better ToDo → Settings → Amazon Alexa**. Choose **Set up Alexa Devices** for the Home Assistant integration, or **Connect lists only** and select **Connect Amazon Alexa lists** in the Better ToDo setup wizard.
+- For a direct connection, sign in with your Amazon account and a code from an authenticator app. Better ToDo stores the resulting session in Home Assistant. If Amazon revokes it, reauthenticate from **Settings → Devices & services**. The lists-only client uses the Alexa web service through `aioamazondevices` and requires compatible Home Assistant dependencies. It was tested with Home Assistant 2026.12.
+- In Better ToDo, open **List settings → Two-way sync** in each list and match Shopping to Alexa Shopping and tasks to Alexa To-do. The direct connection queries the two built-in lists about once a minute. If you later configure Alexa Devices, it takes precedence and the direct connection pauses. After removing Alexa Devices, reload the direct Amazon Alexa entry from **Settings → Devices & services** to resume.
 
 #### Diagnose outgoing Alexa sync
 

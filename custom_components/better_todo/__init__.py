@@ -32,6 +32,14 @@ from .const import (
     DOMAIN,
     STORAGE_PATH,
 )
+from .external_lists import (
+    ALEXA_DEVICES,
+    ALEXA_DIRECT,
+    ALEXA_REQUIREMENTS,
+    alexa_list_kind,
+    is_direct_alexa,
+    is_external_list,
+)
 from .list_sync import supports_list_sync
 from .shopping_sync import supports_shopping_sync
 from .store import BetterTodoListStore
@@ -46,11 +54,22 @@ CONFIG_SCHEMA = vol.Schema({}, extra=vol.ALLOW_EXTRA)  # required by hassfest wh
 type BetterTodoConfigEntry = ConfigEntry[BetterTodoListStore]
 
 
-def _external_list_kind(entity: er.RegistryEntry) -> str | None:
-    """Use Alexa's explicit list type instead of guessing from a localized name."""
-    if entity.platform == "alexa_devices":
-        return {"todo": "tasks", "shop": "shopping"}.get(getattr(entity, "translation_key", ""))
-    return None
+@websocket_api.websocket_command({"type": "better_todo/alexa_status"})
+@callback
+def _async_alexa_status(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Return the current Alexa connection type without exposing account data."""
+    if not connection.user.is_admin:
+        connection.send_error(msg["id"], "unauthorized", "Administrator access is required")
+        return
+
+    official = bool(hass.config_entries.async_entries(ALEXA_DEVICES))
+    direct = next(
+        (entry for entry in hass.config_entries.async_entries(DOMAIN) if entry.unique_id == ALEXA_DIRECT),
+        None,
+    )
+    connection.send_result(msg["id"], {"official": official, "direct": direct is not None})
 
 
 @websocket_api.websocket_command(
@@ -69,7 +88,8 @@ async def _async_assignees(
     if (
         not entry
         or entry.domain != "todo"
-        or entry.platform != "better_todo"
+        or entry.platform != DOMAIN
+        or is_direct_alexa(entry)
         or not connection.user.permissions.check_entity(entity_id, POLICY_READ)
     ):
         connection.send_error(msg["id"], "unauthorized", "List is not accessible")
@@ -153,11 +173,11 @@ def _async_list_settings(
             for target_id in dict.fromkeys(settings["sync_targets"]):
                 target = registry.async_get(target_id)
                 if (
-                    not target or target.id != target_id or target.domain != "todo" or target.platform == DOMAIN
+                    not target or target.id != target_id or not is_external_list(target)
                     or target.id in reserved_targets
-                    or (target.id in reserved_sources and (shopping or _external_list_kind(target) != "tasks"))
+                    or (target.id in reserved_sources and (shopping or alexa_list_kind(target) != "tasks"))
                     or (target.id not in previous_targets and (
-                        _external_list_kind(target) == ("tasks" if shopping else "shopping")
+                        alexa_list_kind(target) == ("tasks" if shopping else "shopping")
                         or not supports_list_sync(hass.states.get(target.entity_id))
                     ))
                 ):
@@ -187,9 +207,9 @@ def _async_list_settings(
             previous = set(options.get(CONF_SHOPPING_SYNC_SOURCES, []))
             for source_id in dict.fromkeys(settings[CONF_SHOPPING_SYNC_SOURCES]):
                 source = registry.async_get(source_id)
-                if not source or source.domain != "todo" or source.platform == DOMAIN or source.id in reserved_ids or (
+                if not source or not is_external_list(source) or is_direct_alexa(source) or source.id in reserved_ids or (
                     source.id not in previous and (
-                        _external_list_kind(source) == "tasks"
+                        alexa_list_kind(source) == "tasks"
                         or not supports_shopping_sync(hass.states.get(source_id))
                     )
                 ):
@@ -236,9 +256,9 @@ def _async_list_settings(
     result["sync_targets"] = list(options.get(target_option, []))
     external_lists = []
     for item in registry.entities.values():
-        if item.domain != "todo" or item.platform == DOMAIN or item.disabled_by:
+        if not is_external_list(item) or item.disabled_by:
             continue
-        kind = _external_list_kind(item)
+        kind = alexa_list_kind(item)
         state = hass.states.get(item.entity_id)
         moves_from_shopping = not shopping and kind == "tasks" and item.id in reserved_sources
         link_blocked = None
@@ -251,11 +271,12 @@ def _async_list_settings(
             "id": item.id,
             "entity_id": item.entity_id,
             "name": item.name or item.original_name or item.entity_id,
-            "integration": item.platform,
+            "integration": ALEXA_DIRECT if is_direct_alexa(item) else item.platform,
             "sync_kind": "tasks" if item.id in task_targets else kind,
             "enabled": item.id in enabled,
             "can_sync": item.id in enabled or (
-                item.id not in reserved_ids and kind != "tasks" and supports_shopping_sync(state)
+                item.id not in reserved_ids and not is_direct_alexa(item)
+                and kind != "tasks" and supports_shopping_sync(state)
             ),
             "bidirectional": item.id in targets,
             "can_link": item.id in targets or (kind != other_kind and link_blocked is None),
@@ -275,6 +296,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     js_url = f"/better_todo_static/better-todo-panel.{fingerprint}.js"
     websocket_api.async_register_command(hass, _async_assignees)
     websocket_api.async_register_command(hass, _async_list_settings)
+    websocket_api.async_register_command(hass, _async_alexa_status)
     await hass.http.async_register_static_paths(
         [
             StaticPathConfig(url_path=js_url, path=str(_PANEL_BUNDLE), cache_headers=False),
@@ -285,7 +307,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     await panel_custom.async_register_panel(
         hass,
         frontend_url_path="better-todo",
-        webcomponent_name="better-todo-panel-v160",
+        webcomponent_name="better-todo-panel-v170",
         sidebar_title="Better ToDo",
         sidebar_icon="better-todo:logo",
         require_admin=False,
@@ -299,6 +321,25 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: BetterTodoConfigEntry
 ) -> bool:
     """Set up Better To-do from a config entry."""
+    if entry.unique_id == ALEXA_DIRECT:
+        if hass.config_entries.async_entries(ALEXA_DEVICES):
+            entry.runtime_data = None
+            await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+            return True
+        from homeassistant.helpers.importlib import async_import_module
+        from homeassistant.requirements import RequirementsNotFound, async_process_requirements
+
+        try:
+            await async_process_requirements(hass, DOMAIN, ALEXA_REQUIREMENTS)
+        except RequirementsNotFound:
+            raise ConfigEntryNotReady("Could not install the Amazon Alexa lists client") from None
+        alexa = await async_import_module(hass, f"{__package__}.alexa")
+        coordinator = alexa.AlexaListsCoordinator(hass, entry)
+        await coordinator.async_config_entry_first_refresh()
+        entry.runtime_data = coordinator
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+        return True
+
     path = Path(
         hass.config.path(STORAGE_PATH.format(key=entry.data[CONF_STORAGE_KEY]))
     )
@@ -326,6 +367,8 @@ async def async_remove_entry(
     hass: HomeAssistant, entry: ConfigEntry
 ) -> None:
     """Remove a config entry and its storage file."""
+    if entry.unique_id == ALEXA_DIRECT:
+        return
     key = entry.data[CONF_STORAGE_KEY]
     path = Path(hass.config.path(STORAGE_PATH.format(key=key)))
     await hass.async_add_executor_job(lambda: path.unlink(missing_ok=True))

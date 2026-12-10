@@ -24,6 +24,7 @@ from .const import (
     LIST_SYNC_STORAGE_PATH,
     SHOPPING_SYNC_STORAGE_PATH,
 )
+from .external_lists import ALEXA_DEVICES, alexa_list_kind, is_alexa_list, is_direct_alexa, is_external_list
 from .shopping_sync import ShoppingSync
 from .store import BetterTodoListStore
 
@@ -46,7 +47,10 @@ _ALEXA_ACK_RETRY_SECONDS = 900
 
 def supports_list_sync(state: State | None) -> bool:
     """Require creation and updates on the remote list."""
-    return bool(state and (state.attributes.get("supported_features", 0) & _REQUIRED) == _REQUIRED)
+    return bool(
+        state and state.state not in ("unknown", "unavailable")
+        and (state.attributes.get("supported_features", 0) & _REQUIRED) == _REQUIRED
+    )
 
 
 class ListSync(ShoppingSync):
@@ -87,9 +91,12 @@ class ListSync(ShoppingSync):
         registry = er.async_get(self._hass)
         candidates = [
             entity for entity in registry.entities.values()
-            if entity.domain == "todo" and entity.platform == "alexa_devices"
-            and entity.translation_key == "shop" and not entity.disabled_by
+            if is_external_list(entity) and is_alexa_list(entity)
+            and alexa_list_kind(entity) == "shopping" and not entity.disabled_by
+            and (not is_direct_alexa(entity) or not self._hass.config_entries.async_entries(ALEXA_DEVICES))
         ]
+        if official := [entity for entity in candidates if entity.platform == ALEXA_DEVICES]:
+            candidates = official
         if len(candidates) != 1:
             return
         target = candidates[0]
@@ -136,7 +143,7 @@ class ListSync(ShoppingSync):
             registry = er.async_get(self._hass)
             sources = [
                 source for source in self._enabled_sources
-                if (target := registry.async_get(source)) and target.platform == "alexa_devices"
+                if (target := registry.async_get(source)) and is_alexa_list(target)
             ]
             if sources:
                 await self.async_load()
@@ -165,7 +172,10 @@ class ListSync(ShoppingSync):
             return False
         destination = er.async_get(self._hass).async_get(source)
         return bool(destination and destination.entity_id == entity_id
-                    and destination.domain == "todo" and destination.platform != DOMAIN)
+                    and is_external_list(destination) and (
+                        not is_direct_alexa(destination)
+                        or not self._hass.config_entries.async_entries(ALEXA_DEVICES)
+                    ))
 
     async def _remote(self, entity_id: str) -> dict[str, dict[str, Any]] | None:
         response = await self._hass.services.async_call(
@@ -442,7 +452,7 @@ class ListSync(ShoppingSync):
         assert self._links is not None
         features = state.attributes.get("supported_features", 0)
         destination = er.async_get(self._hass).async_get(source)
-        alexa = bool(destination and destination.platform == "alexa_devices")
+        alexa = bool(destination and is_alexa_list(destination))
         notes = not self._is_shopping and bool(features & TodoListEntityFeature.SET_DESCRIPTION_ON_ITEM)
         can_remove = bool(features & TodoListEntityFeature.DELETE_TODO_ITEM)
         remote = await self._remote(entity_id)

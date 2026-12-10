@@ -54,7 +54,7 @@ async def test_async_setup_registers_static_path_and_panel(mock_hass):
     # Panel registered
     mock_register.assert_called_once()
     kwargs = mock_register.call_args.kwargs
-    assert kwargs["webcomponent_name"] == "better-todo-panel-v160"
+    assert kwargs["webcomponent_name"] == "better-todo-panel-v170"
     assert kwargs["frontend_url_path"] == "better-todo"
     assert kwargs["sidebar_title"] == "Better ToDo"
     assert kwargs["sidebar_icon"] == "better-todo:logo"
@@ -191,7 +191,7 @@ def test_shopping_sync_configuration_keeps_stable_source_ids(mock_hass, monkeypa
     entry = SimpleNamespace(domain="better_todo", title="Home", options={})
     mock_hass.config_entries.async_get_entry.return_value = entry
     mock_hass.states.get.side_effect = lambda entity_id: SimpleNamespace(
-        attributes={"supported_features": (
+        state="0", attributes={"supported_features": (
             TodoListEntityFeature.UPDATE_TODO_ITEM if entity_id == "todo.alexa" else 0
         )}
     )
@@ -242,7 +242,7 @@ def test_two_way_configuration_reserves_each_external_list_for_one_local_list(
     shopping = SimpleNamespace(entry_id="shop", options={shopping_option: reserved})
     mock_hass.config_entries.async_get_entry.return_value = current
     mock_hass.config_entries.async_entries.return_value = [current, shopping]
-    mock_hass.states.get.return_value = SimpleNamespace(attributes={
+    mock_hass.states.get.return_value = SimpleNamespace(state="0", attributes={
         "supported_features": TodoListEntityFeature.CREATE_TODO_ITEM | TodoListEntityFeature.UPDATE_TODO_ITEM,
     })
     connection = MagicMock()
@@ -290,7 +290,7 @@ async def test_remove_renamed_list_uses_original_storage_key(mock_hass, tmp_path
     other = tmp_path / "better_todo.new.ics"
     original.touch()
     other.touch()
-    entry = SimpleNamespace(data={CONF_STORAGE_KEY: "old", CONF_TODO_LIST_NAME: "New"})
+    entry = SimpleNamespace(unique_id=None, data={CONF_STORAGE_KEY: "old", CONF_TODO_LIST_NAME: "New"})
     await async_remove_entry(mock_hass, entry)
     assert not original.exists()
     assert other.exists()
