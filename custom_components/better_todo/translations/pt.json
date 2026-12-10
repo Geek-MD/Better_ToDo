@@ -23,8 +23,7 @@
       },
       "task_list": {
         "data": {
-          "todo_list_name": "Nome da lista de tarefas",
-          "show_native_todo": "Mostrar o painel de tarefas do Home Assistant na barra lateral"
+          "todo_list_name": "Nome da lista de tarefas"
         },
         "description": "Digite o nome da sua lista do Better To-do.",
         "title": "Criar uma lista do Better To-do"
@@ -37,13 +36,6 @@
           "password": "Senha da Amazon",
           "otp": "Código do autenticador"
         }
-      },
-      "reconfigure": {
-        "title": "Painel de tarefas do Home Assistant",
-        "description": "Esta opção altera a barra lateral desta instância do Home Assistant. O painel continua disponível em /todo.",
-        "data": {
-          "show_native_todo": "Mostrar o painel de tarefas do Home Assistant na barra lateral"
-        }
       }
     },
     "abort": {
@@ -51,41 +43,11 @@
       "alexa_devices_configured": "Use Alexa Devices para sincronizar suas listas da Alexa.",
       "alexa_dependency": "O cliente da Amazon Alexa está indisponível nesta instalação do Home Assistant.",
       "alexa_no_lists": "A Amazon não retornou uma lista de compras ou tarefas integrada.",
-      "alexa_wrong_account": "Entre com a conta Amazon originalmente vinculada ao Better ToDo.",
-      "reconfigure_successful": "A visibilidade do painel de tarefas do Home Assistant foi salva."
+      "alexa_wrong_account": "Entre com a conta Amazon originalmente vinculada ao Better ToDo."
     },
     "error": {
       "alexa_invalid_auth": "A Amazon recusou o login. Verifique a senha e informe um código novo.",
       "alexa_cannot_connect": "Não foi possível ler as listas da Amazon Alexa. Tente novamente."
-    }
-  },
-  "options": {
-    "step": {
-      "init": {
-        "title": "Limpeza de tarefas concluídas",
-        "data": {
-          "completed_cleanup_enabled": "Ativar a limpeza automática"
-        }
-      },
-      "retention": {
-        "title": "Prazo de retenção",
-        "menu_options": {
-          "default_retention": "Usar o valor padrão (1 mês de calendário)",
-          "custom_retention": "Definir um prazo personalizado"
-        }
-      },
-      "custom_retention": {
-        "title": "Prazo de retenção personalizado",
-        "data": {
-          "completed_retention_months": "Retenção em meses de calendário"
-        },
-        "data_description": {
-          "completed_retention_months": "As tarefas são removidas após esse número de meses a partir da data de conclusão."
-        }
-      }
-    },
-    "abort": {
-      "alexa_list_settings": "Vincule as listas da Alexa em Sincronização bidirecional, nas configurações de cada lista."
     }
   },
   "services": {

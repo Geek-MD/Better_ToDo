@@ -40,7 +40,11 @@ from .external_lists import (
     is_external_list,
 )
 from .list_sync import supports_list_sync
-from .native_sidebar import async_setup_native_todo_sidebar
+from .native_sidebar import (
+    async_native_todo_visible,
+    async_set_native_todo_visible,
+    async_setup_native_todo_sidebar,
+)
 from .shopping_sync import supports_shopping_sync
 from .store import BetterTodoListStore
 
@@ -52,6 +56,23 @@ _SIDEBAR_ICON_URL = "/better_todo_static/better-todo-icon.js"
 CONFIG_SCHEMA = vol.Schema({}, extra=vol.ALLOW_EXTRA)  # required by hassfest when async_setup is defined
 
 type BetterTodoConfigEntry = ConfigEntry[BetterTodoListStore]
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "better_todo/native_todo_sidebar",
+    vol.Optional("visible"): bool,
+})
+@websocket_api.async_response
+async def _async_native_todo_sidebar(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Read or change the instance-wide native To-do sidebar setting."""
+    if not connection.user.is_admin:
+        connection.send_error(msg["id"], "unauthorized", "Administrator access is required")
+        return
+    if "visible" in msg and msg["visible"] != async_native_todo_visible(hass):
+        await async_set_native_todo_visible(hass, msg["visible"])
+    connection.send_result(msg["id"], {"visible": async_native_todo_visible(hass)})
 
 
 # Built-in providers with a Home Assistant configuration flow and to-do lists.
@@ -394,6 +415,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     js_url = f"/better_todo_static/better-todo-panel.{fingerprint}.js"
     websocket_api.async_register_command(hass, _async_assignees)
     websocket_api.async_register_command(hass, _async_list_settings)
+    websocket_api.async_register_command(hass, _async_native_todo_sidebar)
     websocket_api.async_register_command(hass, _async_external_integrations)
     await hass.http.async_register_static_paths(
         [
@@ -405,7 +427,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     await panel_custom.async_register_panel(
         hass,
         frontend_url_path="better-todo",
-        webcomponent_name="better-todo-panel-v170",
+        webcomponent_name="better-todo-panel-v171",
         sidebar_title="Better ToDo",
         sidebar_icon="better-todo:logo",
         require_admin=False,

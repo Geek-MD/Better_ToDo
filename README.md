@@ -51,10 +51,10 @@ Better To-do requires Home Assistant **2024.11.0 or newer**. You can set up the 
 ### 2. Create your first list
 
 1. Go to **Settings → Devices & services → Add integration** and search for **Better To-do**.
-2. Choose **Create a Better To-do list** if prompted. Enter a name such as **Household tasks** and choose whether to show Home Assistant’s native To-do panel in the sidebar.
+2. Choose **Create a Better To-do list** if prompted. Enter a name such as **Household tasks**.
 3. Open **Better ToDo** in the sidebar. Your named task list and the built-in **Shopping List** are ready to use.
 
-To change the native To-do panel’s visibility later, go to **Settings → Devices & services → Better To-do → ⋮ → Reconfigure**. The setting applies across the Home Assistant instance, and the native panel is still available at `/todo`.
+To show or hide the native To-do panel in the sidebar, open **Better ToDo → Settings** and use **Show the Home Assistant To-do panel in the sidebar**. The setting applies across the Home Assistant instance, and the native panel is still available at `/todo`.
 
 Use **New list** in the panel when you want another task list. Each list is saved in its own iCalendar file in Home Assistant’s `.storage` directory. Removing a list’s integration entry deletes the file for that list.
 

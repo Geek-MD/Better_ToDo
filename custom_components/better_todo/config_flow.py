@@ -3,20 +3,14 @@ from __future__ import annotations
 
 import voluptuous as vol
 from homeassistant.config_entries import (
-    ConfigEntry,
     ConfigFlow,
     ConfigFlowResult,
-    OptionsFlow,
 )
-from homeassistant.core import callback
 from homeassistant.util import slugify
 
 from .const import (
-    CONF_COMPLETED_CLEANUP_ENABLED,
-    CONF_COMPLETED_RETENTION_MONTHS,
     CONF_STORAGE_KEY,
     CONF_TODO_LIST_NAME,
-    DEFAULT_COMPLETED_RETENTION_MONTHS,
     DOMAIN,
 )
 from .external_lists import (
@@ -28,23 +22,10 @@ from .external_lists import (
 )
 
 
-from .native_sidebar import (
-    CONF_SHOW_NATIVE_TODO,
-    async_native_todo_visible,
-    async_set_native_todo_visible,
-)
-
-
 class BetterTodoConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore[call-arg]
     """Handle the config flow for Better To-do."""
 
     VERSION = 1
-
-    @staticmethod
-    @callback
-    def async_get_options_flow(config_entry: ConfigEntry) -> BetterTodoOptionsFlow:
-        """Open the options for an existing list."""
-        return BetterTodoOptionsFlow()
 
     async def async_step_user(self, user_input: dict | None = None) -> ConfigFlowResult:
         """Choose between a local list and a lists-only Alexa connection."""
@@ -60,34 +41,14 @@ class BetterTodoConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore[call-arg]
             name = user_input[CONF_TODO_LIST_NAME]
             key = slugify(name)
             self._async_abort_entries_match({CONF_STORAGE_KEY: key})
-            await self._async_save_sidebar_choice(user_input)
             return self.async_create_entry(
                 title=name,
                 data={CONF_TODO_LIST_NAME: name, CONF_STORAGE_KEY: key},
             )
 
-        return self.async_show_form(step_id="task_list", data_schema=vol.Schema({
-            vol.Required(CONF_TODO_LIST_NAME): str,
-            self._sidebar_field(): bool,
-        }))
-
-    def _sidebar_field(self) -> vol.Optional:
-        return vol.Optional(CONF_SHOW_NATIVE_TODO, default=async_native_todo_visible(self.hass))
-
-    async def _async_save_sidebar_choice(self, user_input: dict) -> None:
-        if CONF_SHOW_NATIVE_TODO in user_input:
-            visible = user_input[CONF_SHOW_NATIVE_TODO]
-            if visible != async_native_todo_visible(self.hass):
-                await async_set_native_todo_visible(self.hass, visible)
-
-    async def async_step_reconfigure(self, user_input: dict | None = None) -> ConfigFlowResult:
-        """Edit the Home Assistant sidebar preference from an existing entry."""
-        if user_input is not None:
-            await self._async_save_sidebar_choice(user_input)
-            return self.async_abort(reason="reconfigure_successful")
-        return self.async_show_form(step_id="reconfigure", data_schema=vol.Schema({
-            self._sidebar_field(): bool,
-        }))
+        return self.async_show_form(
+            step_id="task_list", data_schema=vol.Schema({vol.Required(CONF_TODO_LIST_NAME): str}),
+        )
 
     async def async_step_reauth(self, entry_data: dict) -> ConfigFlowResult:
         """Restart Amazon sign-in after the saved session expires."""
@@ -153,60 +114,3 @@ class BetterTodoConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore[call-arg]
                 **fields,
             }
         return self.async_show_form(step_id="alexa", data_schema=vol.Schema(fields), errors=errors)
-
-
-class BetterTodoOptionsFlow(OptionsFlow):
-    """Configure completed-task retention."""
-
-    async def async_step_init(self, user_input: dict | None = None) -> ConfigFlowResult:
-        """Enable or disable automatic cleanup."""
-        if getattr(self.config_entry, "unique_id", None) == ALEXA_DIRECT:
-            return self.async_abort(reason="alexa_list_settings")
-
-        if user_input is not None:
-            if not user_input[CONF_COMPLETED_CLEANUP_ENABLED]:
-                return self.async_create_entry(title="", data={
-                    **self.config_entry.options,
-                    CONF_COMPLETED_CLEANUP_ENABLED: False,
-                })
-            return self.async_show_menu(
-                step_id="retention",
-                menu_options=["default_retention", "custom_retention"],
-            )
-
-        enabled = self.config_entry.options.get(CONF_COMPLETED_CLEANUP_ENABLED, True)
-        return self.async_show_form(
-            step_id="init",
-            data_schema=vol.Schema({
-                vol.Required(CONF_COMPLETED_CLEANUP_ENABLED, default=enabled): bool,
-            }),
-        )
-
-    async def async_step_default_retention(self, user_input: dict | None = None) -> ConfigFlowResult:
-        """Enable cleanup with the default retention period."""
-        return self._save_retention(DEFAULT_COMPLETED_RETENTION_MONTHS)
-
-    async def async_step_custom_retention(self, user_input: dict | None = None) -> ConfigFlowResult:
-        """Enable cleanup with the chosen number of calendar months."""
-        if user_input is not None:
-            return self._save_retention(user_input[CONF_COMPLETED_RETENTION_MONTHS])
-
-        retention = self.config_entry.options.get(
-            CONF_COMPLETED_RETENTION_MONTHS, DEFAULT_COMPLETED_RETENTION_MONTHS
-        )
-        return self.async_show_form(
-            step_id="custom_retention",
-            data_schema=vol.Schema({
-                vol.Required(CONF_COMPLETED_RETENTION_MONTHS, default=retention): vol.All(
-                    int, vol.Range(min=1)
-                ),
-            }),
-        )
-
-    def _save_retention(self, months: int) -> ConfigFlowResult:
-        """Save the enabled state and retention together."""
-        return self.async_create_entry(title="", data={
-            **self.config_entry.options,
-            CONF_COMPLETED_CLEANUP_ENABLED: True,
-            CONF_COMPLETED_RETENTION_MONTHS: months,
-        })

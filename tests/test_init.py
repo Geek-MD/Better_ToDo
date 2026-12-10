@@ -54,7 +54,7 @@ async def test_async_setup_registers_static_path_and_panel(mock_hass):
     # Panel registered
     mock_register.assert_called_once()
     kwargs = mock_register.call_args.kwargs
-    assert kwargs["webcomponent_name"] == "better-todo-panel-v170"
+    assert kwargs["webcomponent_name"] == "better-todo-panel-v171"
     assert kwargs["frontend_url_path"] == "better-todo"
     assert kwargs["sidebar_title"] == "Better ToDo"
     assert kwargs["sidebar_icon"] == "better-todo:logo"
@@ -380,3 +380,29 @@ async def test_native_sidebar_modern_panel_storage_preserves_other_overrides(moc
     await async_set_native_todo_visible(mock_hass, True)
     assert async_native_todo_visible(mock_hass)
     assert save()["todo"] == {"icon": "mdi:list-box", "show_in_sidebar": True}
+
+
+@pytest.mark.asyncio
+async def test_native_sidebar_settings_websocket_requires_admin_and_preserves_native_route(mock_hass):
+    from homeassistant.components import frontend
+
+    from custom_components.better_todo import _async_native_todo_sidebar
+
+    panel = SimpleNamespace(component_name="todo", sidebar_title="todo")
+    mock_hass.data = {frontend.DATA_PANELS: {"todo": panel}}
+    connection = MagicMock()
+    connection.user.is_admin = False
+    await _async_native_todo_sidebar(mock_hass, connection, {"id": 1, "visible": False})
+    assert connection.send_error.call_args.args[1] == "unauthorized"
+    assert panel.sidebar_title == "todo"
+
+    connection.user.is_admin = True
+    await _async_native_todo_sidebar(mock_hass, connection, {"id": 2, "visible": False})
+    connection.send_result.assert_called_with(2, {"visible": False})
+    assert panel.sidebar_title is None
+    await _async_native_todo_sidebar(mock_hass, connection, {"id": 3})
+    connection.send_result.assert_called_with(3, {"visible": False})
+    await _async_native_todo_sidebar(mock_hass, connection, {"id": 4, "visible": True})
+    connection.send_result.assert_called_with(4, {"visible": True})
+    assert mock_hass.data[frontend.DATA_PANELS]["todo"] is panel
+    assert panel.sidebar_title == "todo"
