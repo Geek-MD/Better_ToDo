@@ -31,12 +31,14 @@ def _register_ha_stubs() -> None:
         TODO = "todo"
 
     ha_const.Platform = _Platform
+    ha_const.EVENT_PANELS_UPDATED = "panels_updated"
     sys.modules.setdefault("homeassistant.const", ha_const)
 
     # --- homeassistant.config_entries ---
     ha_cfg = types.ModuleType("homeassistant.config_entries")
 
     class ConfigEntry:
+        unique_id = None
         runtime_data = None
         options = {}
 
@@ -61,6 +63,9 @@ def _register_ha_stubs() -> None:
 
         def async_show_menu(self, *, step_id, menu_options):
             return {"type": "menu", "step_id": step_id, "menu_options": menu_options}
+
+        def async_abort(self, *, reason):
+            return {"type": "abort", "reason": reason}
 
         def _async_abort_entries_match(self, match):
             pass
@@ -105,8 +110,27 @@ def _register_ha_stubs() -> None:
     sys.modules.setdefault("homeassistant.components.http", ha_http)
 
     ha_frontend = types.ModuleType("homeassistant.components.frontend")
+    ha_frontend.DATA_PANELS = "frontend_panels"
     ha_frontend.add_extra_js_url = lambda *_args: None
     sys.modules.setdefault("homeassistant.components.frontend", ha_frontend)
+
+    ha_storage = types.ModuleType("homeassistant.helpers.storage")
+
+    class Store:
+        def __class_getitem__(cls, _item):
+            return cls
+
+        def __init__(self, *args):
+            pass
+
+        async def async_load(self):
+            return None
+
+        async def async_save(self, data):
+            pass
+
+    ha_storage.Store = Store
+    sys.modules.setdefault("homeassistant.helpers.storage", ha_storage)
 
     # --- homeassistant.components.panel_custom ---
     ha_panel_custom = types.ModuleType("homeassistant.components.panel_custom")

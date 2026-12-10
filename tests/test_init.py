@@ -54,7 +54,7 @@ async def test_async_setup_registers_static_path_and_panel(mock_hass):
     # Panel registered
     mock_register.assert_called_once()
     kwargs = mock_register.call_args.kwargs
-    assert kwargs["webcomponent_name"] == "better-todo-panel-v160"
+    assert kwargs["webcomponent_name"] == "better-todo-panel-v170"
     assert kwargs["frontend_url_path"] == "better-todo"
     assert kwargs["sidebar_title"] == "Better ToDo"
     assert kwargs["sidebar_icon"] == "better-todo:logo"
@@ -191,7 +191,7 @@ def test_shopping_sync_configuration_keeps_stable_source_ids(mock_hass, monkeypa
     entry = SimpleNamespace(domain="better_todo", title="Home", options={})
     mock_hass.config_entries.async_get_entry.return_value = entry
     mock_hass.states.get.side_effect = lambda entity_id: SimpleNamespace(
-        attributes={"supported_features": (
+        state="0", attributes={"supported_features": (
             TodoListEntityFeature.UPDATE_TODO_ITEM if entity_id == "todo.alexa" else 0
         )}
     )
@@ -242,7 +242,7 @@ def test_two_way_configuration_reserves_each_external_list_for_one_local_list(
     shopping = SimpleNamespace(entry_id="shop", options={shopping_option: reserved})
     mock_hass.config_entries.async_get_entry.return_value = current
     mock_hass.config_entries.async_entries.return_value = [current, shopping]
-    mock_hass.states.get.return_value = SimpleNamespace(attributes={
+    mock_hass.states.get.return_value = SimpleNamespace(state="0", attributes={
         "supported_features": TodoListEntityFeature.CREATE_TODO_ITEM | TodoListEntityFeature.UPDATE_TODO_ITEM,
     })
     connection = MagicMock()
@@ -290,7 +290,93 @@ async def test_remove_renamed_list_uses_original_storage_key(mock_hass, tmp_path
     other = tmp_path / "better_todo.new.ics"
     original.touch()
     other.touch()
-    entry = SimpleNamespace(data={CONF_STORAGE_KEY: "old", CONF_TODO_LIST_NAME: "New"})
+    entry = SimpleNamespace(unique_id=None, data={CONF_STORAGE_KEY: "old", CONF_TODO_LIST_NAME: "New"})
     await async_remove_entry(mock_hass, entry)
     assert not original.exists()
     assert other.exists()
+
+
+def test_external_integrations_report_saved_and_pending_links(mock_hass, monkeypatch):
+    from homeassistant.components.todo import TodoListEntityFeature
+
+    from custom_components.better_todo import _async_external_integrations, _async_list_settings, er
+
+    local = SimpleNamespace(
+        domain="todo", platform="better_todo", entity_id="todo.casa", config_entry_id="home",
+        unique_id="home", name="Casa", disabled_by=None,
+    )
+    bring = SimpleNamespace(
+        domain="todo", platform="bring", entity_id="todo.supermercado", id="bring-id",
+        name="Supermercado", disabled_by=None,
+    )
+    caldav = SimpleNamespace(
+        domain="todo", platform="caldav", entity_id="todo.recordatorios", id="caldav-id",
+        name="Recordatorios", disabled_by=None,
+    )
+    entities = [local, bring, caldav]
+    lookup = {entity.entity_id: entity for entity in entities}
+    lookup.update({bring.id: bring, caldav.id: caldav})
+    registry = SimpleNamespace(entities={entity.entity_id: entity for entity in entities}, async_get=lookup.get)
+    monkeypatch.setattr(er, "async_get", lambda _hass: registry, raising=False)
+    entry = SimpleNamespace(
+        domain="better_todo", entry_id="home", unique_id=None, title="Casa",
+        options={"task_sync_targets": [bring.id]},
+    )
+    mock_hass.config_entries.async_get_entry.return_value = entry
+    mock_hass.config_entries.async_entries.side_effect = lambda domain=None: [entry] if domain else [
+        entry, SimpleNamespace(domain="caldav"), SimpleNamespace(domain="bring"),
+    ]
+    mock_hass.config_entries.async_update_entry.side_effect = lambda entry, **changes: setattr(
+        entry, "options", changes["options"],
+    )
+    mock_hass.states.get.return_value = SimpleNamespace(state="0", attributes={
+        "supported_features": TodoListEntityFeature.CREATE_TODO_ITEM | TodoListEntityFeature.UPDATE_TODO_ITEM,
+    })
+    connection = MagicMock()
+
+    def inventory():
+        _async_external_integrations(mock_hass, connection, {"id": 1})
+        return connection.send_result.call_args.args[1]
+
+    def set_link(enabled):
+        _async_list_settings(mock_hass, connection, {
+            "id": 2, "entity_id": local.entity_id,
+            "sync_link": {"external_id": caldav.id, "mode": "two_way", "enabled": enabled},
+        })
+
+    data = inventory()
+    assert data["detected"] == ["bring", "caldav"]
+    assert {"integration": "alexa_devices", "internal": True} in data["catalog"]
+    assert data["external_lists"][0]["links"][0]["local_name"] == "Casa"
+    assert data["external_lists"][1]["links"] == []
+    set_link(True)
+    assert entry.options["task_sync_targets"] == [bring.id, caldav.id]
+    assert inventory()["external_lists"][1]["links"][0]["local_id"] == local.entity_id
+    set_link(False)
+    assert entry.options["task_sync_targets"] == [bring.id]
+    assert inventory()["external_lists"][1]["links"] == []
+    connection.send_error.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_native_sidebar_modern_panel_storage_preserves_other_overrides(mock_hass, monkeypatch):
+    from homeassistant.components import frontend
+
+    from custom_components.better_todo.native_sidebar import (
+        async_native_todo_visible,
+        async_set_native_todo_visible,
+    )
+
+    monkeypatch.setattr(frontend, "DATA_PANELS_CONFIG", "panel_config", raising=False)
+    monkeypatch.setattr(frontend, "DATA_PANELS_STORE", "panel_store", raising=False)
+    monkeypatch.setattr(frontend, "PANELS_SAVE_DELAY", 10, raising=False)
+    store = MagicMock()
+    mock_hass.data = {"panel_config": {"todo": {"icon": "mdi:list-box"}}, "panel_store": store}
+
+    await async_set_native_todo_visible(mock_hass, False)
+    assert not async_native_todo_visible(mock_hass)
+    save = store.async_delay_save.call_args.args[0]
+    assert save()["todo"] == {"icon": "mdi:list-box", "show_in_sidebar": False}
+    await async_set_native_todo_visible(mock_hass, True)
+    assert async_native_todo_visible(mock_hass)
+    assert save()["todo"] == {"icon": "mdi:list-box", "show_in_sidebar": True}

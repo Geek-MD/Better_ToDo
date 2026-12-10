@@ -605,6 +605,7 @@ async def test_setup_entry_adds_default_shopping_list_once(tmp_path, mock_hass) 
         added_entities.append(list(entities))
 
     entry_one = SimpleNamespace(
+        unique_id=None,
         runtime_data=_make_entity(tmp_path / "my_tasks", mock_hass)._store,
         title="My Tasks",
         entry_id="entry-1",
@@ -615,6 +616,7 @@ async def test_setup_entry_adds_default_shopping_list_once(tmp_path, mock_hass) 
     await async_setup_entry(mock_hass, entry_one, _add_entities)
 
     entry_two = SimpleNamespace(
+        unique_id=None,
         runtime_data=_make_entity(tmp_path / "work", mock_hass)._store,
         title="Work",
         entry_id="entry-2",
@@ -1142,6 +1144,7 @@ async def test_setup_entry_shopping_list_uses_shopping_entity(tmp_path, mock_has
         added_entities.append(list(entities))
 
     entry = SimpleNamespace(
+        unique_id=None,
         runtime_data=_make_entity(tmp_path, mock_hass)._store,
         title="My Tasks",
         entry_id="entry-shopping-test",

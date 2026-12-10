@@ -3,21 +3,60 @@
     "todo": {
       "shopping_list": {
         "name": "Einkaufsliste"
+      },
+      "alexa_shop": {
+        "name": "Amazon Alexa-Einkaufsliste"
+      },
+      "alexa_todo": {
+        "name": "Amazon Alexa-Aufgabenliste"
       }
     }
   },
   "config": {
     "step": {
       "user": {
+        "title": "Better ToDo",
+        "menu_options": {
+          "task_list": "Better To-do-Liste erstellen",
+          "alexa": "Amazon Alexa-Listen verbinden"
+        }
+      },
+      "task_list": {
         "data": {
-          "todo_list_name": "Name der Aufgabenliste"
+          "todo_list_name": "Name der Aufgabenliste",
+          "show_native_todo": "Home Assistant-Aufgaben in der Seitenleiste anzeigen"
         },
         "description": "Bitte gib den Namen deiner Better To-do-Liste ein.",
         "title": "Eine Better To-do-Liste erstellen"
+      },
+      "alexa": {
+        "title": "Amazon Alexa-Listen verbinden",
+        "description": "Melde dich bei Amazon an und gib einen aktuellen Code aus deiner Authenticator-App ein. Better ToDo speichert die Amazon-Sitzung in Home Assistant.",
+        "data": {
+          "alexa_email": "E-Mail-Adresse des Amazon-Kontos",
+          "password": "Amazon-Passwort",
+          "otp": "Authenticator-Code"
+        }
+      },
+      "reconfigure": {
+        "title": "Home Assistant-Aufgaben",
+        "description": "Diese Einstellung ändert die Seitenleiste dieser Home Assistant-Instanz. Die Aufgaben bleiben unter /todo verfügbar.",
+        "data": {
+          "show_native_todo": "Home Assistant-Aufgaben in der Seitenleiste anzeigen"
+        }
       }
     },
     "abort": {
-      "already_configured": "Diese Aufgabenliste ist bereits konfiguriert."
+      "already_configured": "Diese Aufgabenliste ist bereits konfiguriert.",
+      "alexa_devices_configured": "Verwende Alexa Devices zum Synchronisieren deiner Alexa-Listen.",
+      "alexa_dependency": "Der Amazon Alexa-Client ist in dieser Home Assistant-Installation nicht verfügbar.",
+      "alexa_no_lists": "Amazon hat keine integrierte Einkaufs- oder Aufgabenliste zurückgegeben.",
+      "alexa_wrong_account": "Melde dich mit dem ursprünglich verbundenen Amazon-Konto an.",
+      "reconfigure_successful": "Die Sichtbarkeit der Home Assistant-Aufgaben wurde gespeichert."
+    },
+    "error": {
+      "alexa_invalid_auth": "Die Amazon-Anmeldung ist fehlgeschlagen. Prüfe das Passwort und gib einen neuen Code ein.",
+      "alexa_cannot_connect": "Die Amazon Alexa-Listen konnten nicht geladen werden. Versuche es erneut."
     }
   },
   "options": {
@@ -44,6 +83,9 @@
           "completed_retention_months": "Erledigte Aufgaben werden nach dieser Anzahl von Monaten ab dem Abschlussdatum gelöscht."
         }
       }
+    },
+    "abort": {
+      "alexa_list_settings": "Verknüpfe die Alexa-Listen in den jeweiligen Listeneinstellungen unter Bidirektionale Synchronisierung."
     }
   },
   "services": {

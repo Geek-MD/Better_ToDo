@@ -29,7 +29,7 @@
   function _definePanel() {
     // Keep this release's tags separate from older bundles already registered
     // by Home Assistant in the same browser tab.
-    if (customElements.get("better-todo-panel-v160")) return;
+    if (customElements.get("better-todo-panel-v170")) return;
 
     const LitElement = _getLitElementBase();
     if (!LitElement) return;
@@ -219,8 +219,78 @@
       fr: ["Paramètres", "Listes externes", "Afficher dans le panneau", "La visibilité est enregistrée dans ce navigateur.", "Aucune liste externe trouvée."],
       pt: ["Configurações", "Listas externas", "Mostrar no painel", "A visibilidade é salva neste navegador.", "Nenhuma lista externa encontrada."],
     };
+    const _externalIntegrationLabels = {
+      en: {
+        configured: "Configured integrations", pending: "Detected, awaiting setup",
+        available: "Integrations to install or connect", noConfigured: "No configured integrations.",
+        noPending: "No integrations awaiting setup.", noAvailable: "No additional integrations available.",
+        externalLabel: "External list", localLabel: "Better ToDo list",
+        choose: "Select a list", save: "Save link",
+        unlink: "Unlink", twoWay: "Two-way sync",
+        importLabel: "Import purchases", unavailable: "This integration has no available lists to link.",
+        official: "Install official integration", direct: "Connect lists only",
+        next: "Continue", visibility: "External list visibility",
+        saved: "Link saved", removed: "Link removed",
+        paused: "Direct sync is paused while Alexa Devices is configured.",
+      },
+      es: {
+        configured: "Integraciones configuradas", pending: "Detectadas, pendientes de configurar",
+        available: "Integraciones por instalar o conectar", noConfigured: "Aún no hay integraciones configuradas.",
+        noPending: "No hay integraciones pendientes.", noAvailable: "No hay más integraciones disponibles.",
+        externalLabel: "Lista externa", localLabel: "Lista de Better ToDo",
+        choose: "Selecciona una lista", save: "Guardar vínculo",
+        unlink: "Desvincular", twoWay: "Bidireccional",
+        importLabel: "Importar compras", unavailable: "Esta integración no tiene listas disponibles para vincular.",
+        official: "Instalar integración oficial", direct: "Conectar solo las listas",
+        next: "Continuar", visibility: "Visibilidad de listas externas",
+        saved: "Vínculo guardado", removed: "Vínculo eliminado",
+        paused: "La conexión directa está en pausa mientras Alexa Devices está configurada.",
+      },
+      de: {
+        configured: "Eingerichtete Integrationen", pending: "Erkannt, Einrichtung ausstehend",
+        available: "Integrationen zum Installieren oder Verbinden", noConfigured: "Keine eingerichteten Integrationen.",
+        noPending: "Keine ausstehende Einrichtung.", noAvailable: "Keine weiteren Integrationen verfügbar.",
+        externalLabel: "Externe Liste", localLabel: "Better ToDo-Liste",
+        choose: "Liste auswählen", save: "Verknüpfung speichern",
+        unlink: "Verknüpfung entfernen", twoWay: "Bidirektionale Synchronisierung",
+        importLabel: "Einkäufe importieren", unavailable: "Diese Integration hat keine verfügbaren Listen zum Verknüpfen.",
+        official: "Offizielle Integration installieren", direct: "Nur Listen verbinden",
+        next: "Weiter", visibility: "Sichtbarkeit externer Listen",
+        saved: "Verknüpfung gespeichert", removed: "Verknüpfung entfernt",
+        paused: "Die direkte Synchronisierung pausiert, solange Alexa Devices eingerichtet ist.",
+      },
+      fr: {
+        configured: "Intégrations configurées", pending: "Détectées, en attente de configuration",
+        available: "Intégrations à installer ou connecter", noConfigured: "Aucune intégration configurée.",
+        noPending: "Aucune intégration en attente.", noAvailable: "Aucune autre intégration disponible.",
+        externalLabel: "Liste externe", localLabel: "Liste Better ToDo",
+        choose: "Sélectionnez une liste", save: "Enregistrer le lien",
+        unlink: "Dissocier", twoWay: "Synchronisation bidirectionnelle",
+        importLabel: "Importer les courses", unavailable: "Cette intégration ne propose aucune liste à associer.",
+        official: "Installer l’intégration officielle", direct: "Connecter uniquement les listes",
+        next: "Continuer", visibility: "Visibilité des listes externes",
+        saved: "Lien enregistré", removed: "Lien supprimé",
+        paused: "La synchronisation directe est suspendue tant qu’Alexa Devices est configuré.",
+      },
+      pt: {
+        configured: "Integrações configuradas", pending: "Detectadas, aguardando configuração",
+        available: "Integrações para instalar ou conectar", noConfigured: "Nenhuma integração configurada.",
+        noPending: "Nenhuma integração pendente.", noAvailable: "Nenhuma outra integração disponível.",
+        externalLabel: "Lista externa", localLabel: "Lista do Better ToDo",
+        choose: "Selecione uma lista", save: "Salvar vínculo",
+        unlink: "Desvincular", twoWay: "Sincronização bidirecional",
+        importLabel: "Importar compras", unavailable: "Esta integração não tem listas disponíveis para vincular.",
+        official: "Instalar integração oficial", direct: "Conectar apenas as listas",
+        next: "Continuar", visibility: "Visibilidade de listas externas",
+        saved: "Vínculo salvo", removed: "Vínculo removido",
+        paused: "A sincronização direta fica pausada enquanto Alexa Devices está configurada.",
+      },
+    };
+    const _externalIntegrationText = (hass) =>
+      _externalIntegrationLabels[hass?.locale?.language?.split("-")[0]] || _externalIntegrationLabels.en;
+
     const _integrationNames = new Map([
-      ["alexa_devices", "Alexa Devices"], ["bring", "Bring!"], ["caldav", "CalDAV"],
+      ["alexa_devices", "Alexa Devices"], ["alexa_direct", "Amazon Alexa"], ["bring", "Bring!"], ["caldav", "CalDAV"],
       ["local_todo", "Local To-do"], ["mealie", "Mealie"],
     ]);
     const _shoppingImportLabels = {
@@ -277,8 +347,13 @@
         (entry.translation_key === "shopping_list" || entry.unique_id?.includes("default_shopping_list"));
     }
 
+    function _isDirectAlexa(hass, entityId) {
+      return Boolean(hass?.states?.[entityId]?.attributes?.better_todo_alexa_direct ||
+        hass?.entities?.[entityId]?.unique_id?.startsWith("alexa_direct:"));
+    }
+
     function _canAssignTasks(hass, entityId) {
-      if (_isBetterTodoShoppingList(hass, entityId)) return false;
+      if (_isBetterTodoShoppingList(hass, entityId) || _isDirectAlexa(hass, entityId)) return false;
       const attributes = hass?.states?.[entityId]?.attributes;
       // Older or refreshed state snapshots need not include an empty map.
       return attributes?.task_assignees !== undefined ||
@@ -1621,7 +1696,7 @@
       }
     }
 
-    customElements.define("better-todo-task-dialog-v160", BetterTodoTaskDialog);
+    customElements.define("better-todo-task-dialog-v170", BetterTodoTaskDialog);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoTaskList
@@ -1812,7 +1887,7 @@
       }
 
       _dialog() {
-        return this.shadowRoot?.querySelector("better-todo-task-dialog-v160");
+        return this.shadowRoot?.querySelector("better-todo-task-dialog-v170");
       }
 
       _openCreate() {
@@ -2055,14 +2130,14 @@
               : html`<p role="status">${this._itemsError ? _boardText(this.hass)[9] : loading}</p>`)
             : (this._card || html`<p role="status">${loading}</p>`)}
           ${this._actionError ? html`<p role="alert">${this._actionError}</p>` : ""}
-          <better-todo-task-dialog-v160
+          <better-todo-task-dialog-v170
             .hass=${this.hass}
             .entityId=${this.entityId}
             .supportsAssignment=${own}
             .users=${this._users}
             .usersError=${this._usersError}
             @item-saved=${() => this._fetchItems()}
-          ></better-todo-task-dialog-v160>
+          ></better-todo-task-dialog-v170>
         `;
       }
 
@@ -2123,7 +2198,7 @@
       }
     }
 
-    customElements.define("better-todo-task-list-v160", BetterTodoTaskList);
+    customElements.define("better-todo-task-list-v170", BetterTodoTaskList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoShoppingList
@@ -2743,7 +2818,7 @@
       }
     }
 
-    customElements.define("better-todo-shopping-list-v160", BetterTodoShoppingList);
+    customElements.define("better-todo-shopping-list-v170", BetterTodoShoppingList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoPanel
@@ -2782,6 +2857,7 @@
           _listError: { state: true },
           _listSettings: { state: true },
           _externalLists: { state: true },
+          _externalSync: { state: true },
           _hiddenLists: { state: true },
           _panelTheme: { state: true },
           _themePreview: { state: true },
@@ -2798,6 +2874,8 @@
         this._listError = "";
         this._listSettings = null;
         this._externalLists = null;
+        this._externalSync = null;
+        this._onIntegrationFocus = () => this._refreshIntegrationSettings();
         this._hiddenLists = new Set();
         try {
           const hidden = JSON.parse(localStorage.getItem(_hiddenListsKey));
@@ -2869,12 +2947,248 @@
         return this._getTodoLists().filter((list) =>
           !this._hiddenLists.has(list.entity_id)
           || this._isShoppingList(list.entity_id)
-          || this.hass?.entities?.[list.entity_id]?.platform === "better_todo"
+          || (this.hass?.entities?.[list.entity_id]?.platform === "better_todo"
+            && !_isDirectAlexa(this.hass, list.entity_id))
         );
       }
 
       _openPanelSettings() {
         this.shadowRoot.querySelector(".panel-settings").showModal();
+      }
+
+      async _openIntegrationSettings() {
+        if (!this.hass?.user?.is_admin || this._externalSync) return;
+        this._externalSync = { drafts: {}, loading: true };
+        await this.updateComplete;
+        if (!this._externalSync) return;
+        this.shadowRoot.querySelector(".integration-settings").showModal();
+        await this._refreshIntegrationSettings();
+      }
+
+      _closeIntegrationSettings() {
+        if (this._externalSync?.saving) return;
+        this.shadowRoot?.querySelector(".integration-settings")?.close();
+        this._externalSync = null;
+      }
+
+      async _refreshIntegrationSettings() {
+        const request = this._externalSync;
+        if (!request || request.saving) return;
+        try {
+          const inventory = await this.hass.callWS({ type: "better_todo/external_integrations" });
+          if (this._externalSync === request) {
+            this._externalSync = { ...request, inventory, loading: false, error: "" };
+          }
+        } catch {
+          if (this._externalSync === request) {
+            this._externalSync = { ...request, loading: false, error: _listSettingsText(this.hass)[8] };
+          }
+        }
+      }
+
+      _setIntegrationDraft(domain, changes) {
+        const current = this._externalSync;
+        this._externalSync = {
+          ...current,
+          drafts: { ...current.drafts, [domain]: { ...current.drafts[domain], ...changes } },
+          notice: "",
+        };
+      }
+
+      async _updateExternalLink(domain, entityId, externalId, mode, enabled) {
+        const current = this._externalSync;
+        if (!current || current.saving || !entityId) return;
+        const request = { ...current, saving: true, notice: "", error: "" };
+        this._externalSync = request;
+        try {
+          await this.hass.callWS({
+            type: "better_todo/list_settings", entity_id: entityId,
+            sync_link: { external_id: externalId, mode, enabled },
+          });
+        } catch {
+          if (this._externalSync === request) {
+            this._externalSync = { ...current, error: _listSettingsText(this.hass)[9] };
+          }
+          return;
+        }
+        if (this._externalSync !== request) return;
+        const drafts = { ...current.drafts };
+        delete drafts[domain];
+        this._externalSync = {
+          ...current, drafts, saving: false, changedProvider: domain,
+          notice: enabled ? _externalIntegrationText(this.hass).saved : _externalIntegrationText(this.hass).removed,
+          inventory: null, loading: true,
+        };
+        await this._refreshIntegrationSettings();
+      }
+
+      _integrationName(domain) {
+        return this.hass.localize(`component.${domain}.title`) || _integrationNames.get(domain)
+          || domain.split("_").map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(" ");
+      }
+
+      _renderExternalLinkForm(domain, lists, localLists, current, labels) {
+        const { externalLabel, localLabel, choose, save, twoWay, importLabel, unavailable } = labels;
+        const compatibleLists = (external) => localLists.filter((list) => !external.kind ||
+          (external.kind === "shopping") === list.shopping);
+        const choices = lists.filter((external) => {
+          if (external.links.length) return false;
+          const eligible = compatibleLists(external);
+          return (external.can_link && eligible.length > 0)
+            || (external.can_import && eligible.some((list) => list.shopping));
+        });
+        if (!choices.length) {
+          return lists.some((list) => list.links.length) ? "" : html`<p class="settings-help">${unavailable}</p>`;
+        }
+        const draft = current.drafts[domain] || {};
+        const external = choices.find((list) => list.id === draft.external) || choices[0];
+        const eligible = compatibleLists(external);
+        const modes = [];
+        if (external.can_link && eligible.length) modes.push(["two_way", twoWay]);
+        if (external.can_import && eligible.some((list) => list.shopping)) modes.push(["import", importLabel]);
+        const mode = modes.some(([value]) => value === draft.mode) ? draft.mode : modes[0][0];
+        const destinations = mode === "import" ? eligible.filter((list) => list.shopping) : eligible;
+        const local = destinations.some((list) => list.id === draft.local) ? draft.local : "";
+        return html`
+          <form class="external-link-form" @submit=${(event) => {
+            event.preventDefault();
+            this._updateExternalLink(domain, local, external.id, mode, true);
+          }}>
+            <fieldset ?disabled=${current.saving}>
+              <div class="external-link-fields">
+                <label>${externalLabel}<select @change=${(event) =>
+                  this._setIntegrationDraft(domain, { external: event.target.value, mode: "", local: "" })}>
+                  ${choices.map((list) => html`<option value=${list.id} .selected=${list.id === external.id}>${list.name}</option>`)}
+                </select></label>
+                <label>${localLabel}<select @change=${(event) =>
+                  this._setIntegrationDraft(domain, { local: event.target.value })}>
+                  <option value="" .selected=${!local}>${choose}</option>
+                  ${destinations.map((list) => html`<option value=${list.id} .selected=${list.id === local}>${list.name}</option>`)}
+                </select></label>
+              </div>
+              ${modes.length > 1 ? html`
+                <select aria-label=${twoWay} @change=${(event) =>
+                  this._setIntegrationDraft(domain, { mode: event.target.value, local: "" })}>
+                  ${modes.map(([value, label]) => html`<option value=${value} .selected=${value === mode}>${label}</option>`)}
+                </select>
+              ` : html`<small class="settings-help">${modes[0][1]}</small>`}
+              <div class="settings-actions"><button type="submit" class="board-button primary" ?disabled=${!local}>${save}</button></div>
+            </fieldset>
+          </form>
+        `;
+      }
+
+      _renderExternalProvider(domain, lists, localLists, current, labels) {
+        const { unlink, twoWay, importLabel } = labels;
+        const links = lists.flatMap((list) => list.links.map((link) => ({ list, link })));
+        return html`
+          <details class="external-provider"
+            ?open=${!links.length || current.changedProvider === domain || current.firstConfigured === domain}>
+            <summary>${this._integrationName(domain)}${links.length ? html`<small>${links.length}</small>` : ""}</summary>
+            <div class="external-provider-body">
+              ${domain === "alexa_direct" && current.inventory.direct_paused
+                ? html`<p class="settings-help">${labels.paused}</p>` : ""}
+              ${links.map(({ list, link }) => html`
+                <div class="external-provider-link">
+                  <div><strong>${list.name}</strong> ${link.mode === "import" ? "→" : "↔"} ${link.local_name}
+                    <small class="settings-help">${link.mode === "import" ? importLabel : twoWay}</small>
+                  </div>
+                  <button type="button" class="board-button" ?disabled=${current.saving}
+                    @click=${() => this._updateExternalLink(domain, link.local_id, list.id, link.mode, false)}>${unlink}</button>
+                </div>
+              `)}
+              ${this._renderExternalLinkForm(domain, lists, localLists, current, labels)}
+            </div>
+          </details>
+        `;
+      }
+
+      _renderExternalInstall({ integration, internal }, current, labels) {
+        const { official, direct, next } = labels;
+        const directSelected = current.drafts[integration]?.route === "direct";
+        const domain = directSelected ? "better_todo" : integration;
+        return html`
+          <details class="external-provider" ?open=${internal}>
+            <summary>${internal ? "Amazon Alexa" : this._integrationName(integration)}</summary>
+            <div class="external-provider-body">
+              ${internal ? html`
+                <fieldset aria-label="Amazon Alexa">
+                  <label class="cleanup-toggle">
+                    <input type="radio" name="better-todo-alexa-route" .checked=${!directSelected}
+                      @change=${() => this._setIntegrationDraft(integration, { route: "official" })}>
+                    ${official} · Alexa Devices
+                  </label>
+                  <label class="cleanup-toggle">
+                    <input type="radio" name="better-todo-alexa-route" .checked=${directSelected}
+                      @change=${() => this._setIntegrationDraft(integration, { route: "direct" })}>
+                    ${direct}
+                  </label>
+                </fieldset>
+              ` : ""}
+              <div class="settings-actions">
+                <a class="board-button primary" target="_blank" rel="noopener noreferrer"
+                  href=${`/config/integrations/dashboard/add?domain=${domain}`}>${internal ? next : official}</a>
+              </div>
+            </div>
+          </details>
+        `;
+      }
+
+      _renderIntegrationSettings(title) {
+        const current = this._externalSync;
+        const labels = _externalIntegrationText(this.hass);
+        const L = (key, fallback) => this.hass?.localize(key) || fallback;
+        const configured = [];
+        const pending = [];
+        const inventory = current?.inventory;
+        if (inventory) {
+          const byProvider = new Map(inventory.detected.map((domain) => [domain, []]));
+          for (const list of inventory.external_lists) {
+            if (!byProvider.has(list.integration)) byProvider.set(list.integration, []);
+            byProvider.get(list.integration).push(list);
+          }
+          const providers = [...byProvider].sort(([a], [b]) =>
+            this._integrationName(a).localeCompare(this._integrationName(b)));
+          const firstConfigured = providers.find(([, lists]) => lists.some((list) => list.links.length))?.[0];
+          for (const [domain, lists] of providers) {
+            const group = lists.some((list) => list.links.length) ? configured : pending;
+            group.push(this._renderExternalProvider(domain, lists, inventory.local_lists, { ...current, firstConfigured }, labels));
+          }
+        }
+        const groups = [
+          { title: labels.configured, empty: labels.noConfigured, providers: configured },
+          { title: labels.pending, empty: labels.noPending, providers: pending },
+          {
+            title: labels.available,
+            empty: labels.noAvailable,
+            providers: inventory?.catalog.map((entry) => this._renderExternalInstall(entry, current, labels)) || [],
+          },
+        ];
+        return html`
+          <dialog class="integration-settings" aria-labelledby="better-todo-integrations-title" @cancel=${(event) => {
+            event.preventDefault();
+            this._closeIntegrationSettings();
+          }}>
+            <h2 id="better-todo-integrations-title">${title}</h2>
+            ${current?.loading ? html`<p role="status">${L("ui.common.loading", "Loading…")}</p>` : ""}
+            ${current?.error ? html`<p role="alert">${current.error}</p>` : ""}
+            ${current?.notice ? html`<p role="status">${current.notice}</p>` : ""}
+            ${inventory ? groups.map(({ title: heading, empty, providers }) => html`
+              <details class="external-provider-group" open>
+                <summary><span>${heading}</span><small>${providers.length}</small></summary>
+                ${providers.length ? providers : html`<p class="settings-help">${empty}</p>`}
+              </details>
+            `) : ""}
+            <div class="settings-actions">
+              <button type="button" class="board-button" ?disabled=${current?.saving} @click=${() => {
+                this._closeIntegrationSettings();
+                this._openExternalLists();
+              }}>${labels.visibility}</button>
+              <button type="button" class="board-button" ?disabled=${current?.saving}
+                @click=${this._closeIntegrationSettings}>${L("ui.common.close", "Close")}</button>
+            </div>
+          </dialog>
+        `;
       }
 
       _openSettingsSection(open) {
@@ -2886,15 +3200,15 @@
         if (this._externalLists) return;
         const byIntegration = new Map();
         for (const state of this._getTodoLists()) {
-          const platform = this.hass.entities?.[state.entity_id]?.platform;
+          const platform = _isDirectAlexa(this.hass, state.entity_id)
+            ? "alexa_direct" : this.hass.entities?.[state.entity_id]?.platform;
           if (platform === "better_todo" || this._isShoppingList(state.entity_id)) continue;
           const domain = platform || "";
           if (!byIntegration.has(domain)) byIntegration.set(domain, []);
           byIntegration.get(domain).push(state);
         }
         const groups = Array.from(byIntegration, ([domain, lists]) => ({
-          name: domain && (this.hass.localize(`component.${domain}.title`) || _integrationNames.get(domain)
-            || domain.split("_").map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(" ")),
+          name: domain && this._integrationName(domain),
           lists,
         })).sort((a, b) => a.name.localeCompare(b.name));
         const request = { groups, hidden: new Set(this._hiddenLists) };
@@ -2941,17 +3255,20 @@
               <button type="button" class="board-button"
                 @click=${() => this._openSettingsSection(this._openAppearance)}>${appearance}</button>
               <button type="button" class="board-button"
-                @click=${() => this._openSettingsSection(this._openExternalLists)}>${external}</button>
+                @click=${() => this._openSettingsSection(
+                  this.hass?.user?.is_admin ? this._openIntegrationSettings : this._openExternalLists,
+                )}>${external}</button>
               <button type="button" class="board-button"
                 @click=${() => this.shadowRoot.querySelector(".panel-settings").close()}>${cancel}</button>
             </div>
           </dialog>
+          ${this._renderIntegrationSettings(external)}
           <dialog class="external-lists" aria-labelledby="better-todo-external-lists-title"
             @cancel=${(event) => {
               event.preventDefault();
               this._closeExternalLists();
             }}>
-            <h2 id="better-todo-external-lists-title">${external}</h2>
+            <h2 id="better-todo-external-lists-title">${_externalIntegrationText(this.hass).visibility}</h2>
             <form @submit=${this._saveExternalLists}>
               ${current?.groups.length ? html`
                 <p class="settings-help">${visibilityHelp}</p>
@@ -2984,20 +3301,26 @@
           (_canAssignTasks(this.hass, entityId) || this._isShoppingList(entityId)));
       }
 
-      async _openListSettings() {
+      _openListSettings() {
         if (!this._canConfigureList || this._listSettings) return;
-        const request = { entityId: this._selectedEntityId, loading: true };
+        return this._loadListSettings(this._selectedEntityId);
+      }
+
+      async _loadListSettings(entityId) {
+        const request = { entityId, loading: true };
         this._listSettings = request;
         await this.updateComplete;
         if (this._listSettings !== request) return;
-        this.shadowRoot.querySelector(".list-settings").showModal();
+        const dialog = this.shadowRoot.querySelector(".list-settings");
+        if (!dialog.open) dialog.showModal();
+        if (!entityId) return;
         try {
           const result = await this.hass.callWS({
             type: "better_todo/list_settings", entity_id: request.entityId,
           });
           if (this._listSettings !== request) return;
           this._listSettings = {
-            entityId: request.entityId,
+            entityId,
             original: result,
             name: result.name,
             enabled: result.cleanup_enabled,
@@ -3012,7 +3335,7 @@
           this.shadowRoot.querySelector("#better-todo-list-name")?.focus();
         } catch {
           if (this._listSettings === request) {
-            this._listSettings = { error: _listSettingsText(this.hass)[8] };
+            this._listSettings = { entityId, error: _listSettingsText(this.hass)[8] };
           }
         }
       }
@@ -3022,17 +3345,9 @@
         this._listSettings = null;
       }
 
-      async _saveListSettings(event) {
-        event.preventDefault();
-        const current = this._listSettings;
-        const name = current?.name?.trim();
-        if (!name || current.saving) return;
-        const months = current.custom ? current.months : 1;
-        if (current.enabled && (!Number.isInteger(months) || months < 1)) return;
+      _syncSettingsChanges(current) {
+        if (!current?.original) return {};
         const settings = {};
-        if (name !== current.original.name) settings.name = name;
-        if (current.enabled !== current.original.cleanup_enabled) settings.cleanup_enabled = current.enabled;
-        if (current.enabled && months !== current.original.retention_months) settings.retention_months = months;
         const previousTargets = new Set(current.original.sync_targets || []);
         if (current.targets.size !== previousTargets.size ||
           [...current.targets].some((id) => !previousTargets.has(id))) {
@@ -3047,6 +3362,20 @@
             settings.shopping_sync_sources = [...sources];
           }
         }
+        return settings;
+      }
+
+      async _saveListSettings(event) {
+        event.preventDefault();
+        const current = this._listSettings;
+        if (!current?.original || current.saving) return;
+        const settings = this._syncSettingsChanges(current);
+        const name = current.name.trim();
+        const months = current.custom ? current.months : 1;
+        if (!name || (current.enabled && (!Number.isInteger(months) || months < 1))) return;
+        if (name !== current.original.name) settings.name = name;
+        if (current.enabled !== current.original.cleanup_enabled) settings.cleanup_enabled = current.enabled;
+        if (current.enabled && months !== current.original.retention_months) settings.retention_months = months;
         if (!Object.keys(settings).length) {
           this._closeListSettings();
           return;
@@ -3141,6 +3470,8 @@
                     ` : ""}
                     ${current.sharedCleanup ? html`<p class="settings-help">${shared}</p>` : ""}
                   </fieldset>
+                ` : ""}
+                ${current.original ? html`
                   <fieldset ?disabled=${current.saving}>
                     <legend>${syncLabel}</legend>
                     <p class="settings-help">${syncHelp}</p>
@@ -3188,8 +3519,9 @@
                 <div class="settings-actions">
                   <button type="button" class="board-button" ?disabled=${current.saving}
                     @click=${this._closeListSettings}>${L("ui.common.cancel", "Cancel")}</button>
-                  ${current.name !== undefined ? html`
-                    <button type="submit" class="board-button primary" ?disabled=${current.saving || !current.name.trim()}>
+                  ${current.original ? html`
+                    <button type="submit" class="board-button primary"
+                      ?disabled=${current.saving || !current.name.trim()}>
                       ${L("ui.common.save", "Save")}
                     </button>
                   ` : ""}
@@ -3294,9 +3626,12 @@
         let flowId;
         const L = (key, fallback) => this.hass.localize(key) || fallback;
         try {
-          const flow = await this.hass.callApi("POST", url, { handler: "better_todo" });
+          let flow = await this.hass.callApi("POST", url, { handler: "better_todo" });
           flowId = flow.flow_id;
-          if (flow.type !== "form" || flow.step_id !== "user") {
+          if (flow.type === "menu") {
+            flow = await this.hass.callApi("POST", `${url}/${flowId}`, { next_step_id: "task_list" });
+          }
+          if (flow.type !== "form" || !["task_list", "user"].includes(flow.step_id)) {
             throw new Error(L("ui.common.error", "Could not create list"));
           }
           const result = await this.hass.callApi("POST", `${url}/${flowId}`, { todo_list_name: name });
@@ -3318,11 +3653,14 @@
       connectedCallback() {
         super.connectedCallback();
         this._resizeObserver.observe(this);
+        window.addEventListener("focus", this._onIntegrationFocus);
       }
 
       disconnectedCallback() {
         super.disconnectedCallback();
         this._resizeObserver.disconnect();
+        window.removeEventListener("focus", this._onIntegrationFocus);
+        this._externalSync = null;
         if (this._listSettings) this._closeListSettings();
         if (this._externalLists) this._closeExternalLists();
         if (this._themePreview !== null) this._closeAppearance();
@@ -3403,15 +3741,15 @@
             </aside>
             <main class="workspace">
               ${this._selectedEntityId ? isShopping ? html`
-                <better-todo-shopping-list-v160 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-shopping-list-v170 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-shopping-list-v160>
+                </better-todo-shopping-list-v170>
               ` : html`
-                <better-todo-task-list-v160 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-task-list-v170 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-task-list-v160>
+                </better-todo-task-list-v170>
               ` : html`<p>${this.hass?.localize("ui.panel.todo.no_lists") || "No lists found."}</p>`}
             </main>
             ${this._renderListSettings()}
@@ -3566,19 +3904,35 @@
             width: 100%; max-width: 1480px; min-width: 0; box-sizing: border-box; margin-inline: auto;
             padding: clamp(14px, 3vw, 36px) clamp(12px, 2.5vw, 30px) 36px;
           }
-          .list-settings, .appearance-dialog, .panel-settings, .external-lists {
+          .list-settings, .appearance-dialog, .panel-settings, .external-lists, .integration-settings {
             width: min(430px, calc(100% - 28px)); max-height: calc(100dvh - 28px);
             box-sizing: border-box; padding: clamp(16px, 5vw, 24px); overflow: auto;
             border: 1px solid var(--bt-border); border-radius: 16px;
             background: var(--bt-surface); color: var(--bt-ink); box-shadow: 0 20px 60px #0004;
           }
           .list-settings::backdrop { background: #160b1a99; }
-          .appearance-dialog::backdrop, .panel-settings::backdrop, .external-lists::backdrop { background: #0004; }
-          .list-settings h2, .appearance-dialog h2, .panel-settings h2, .external-lists h2 { margin: 0 0 16px; font-size: 1.25rem; }
+          .appearance-dialog::backdrop, .panel-settings::backdrop, .external-lists::backdrop, .integration-settings::backdrop { background: #0004; }
+          .list-settings h2, .appearance-dialog h2, .panel-settings h2, .external-lists h2, .integration-settings h2 { margin: 0 0 16px; font-size: 1.25rem; }
           .appearance-dialog form, .theme-options { display: grid; gap: 8px; }
           .appearance-dialog { width: min(560px, calc(100% - 28px)); }
           .theme-options { grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr)); }
           .settings-sections { display: grid; gap: 8px; }
+          .integration-settings { width: min(590px, calc(100% - 28px)); }
+          .integration-settings p { margin: 6px 0; }
+          .external-provider-group { border-top: 1px solid var(--bt-border); padding-block: 4px; }
+          .external-provider { border-radius: 8px; background: var(--bt-neutral); margin-bottom: 6px; }
+          .integration-settings summary { cursor: pointer; padding: 8px; font-weight: 700; }
+          .external-provider-group > summary { padding-inline: 0; }
+          .integration-settings summary small { float: right; padding-inline: 6px; color: var(--bt-muted); }
+          .external-provider-body { padding: 0 10px 10px; display: grid; gap: 6px; }
+          .external-provider-link { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+          .external-provider-link small { display: block; }
+          .integration-settings fieldset { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: 6px; }
+          .external-link-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr)); gap: 8px; }
+          .external-link-fields label { display: grid; gap: 4px; min-width: 0; }
+          .integration-settings select { box-sizing: border-box; min-width: 0; width: 100%; padding: 7px; font: inherit;
+            border: 1px solid var(--bt-border); border-radius: 8px; background: var(--bt-surface); color: var(--bt-ink); }
+          .integration-settings a.board-button { text-decoration: none; }
           .external-list-options { border: 1px solid var(--bt-border); border-radius: 10px; padding: 0 12px; margin: 0 0 12px; min-width: 0; }
           .external-list-options legend { font-weight: 700; }
           .external-list-option { display: grid; gap: 4px; border-top: 1px solid var(--bt-border); padding: 10px 0; }
@@ -3629,7 +3983,7 @@
       }
     }
 
-    customElements.define("better-todo-panel-v160", BetterTodoPanel);
+    customElements.define("better-todo-panel-v170", BetterTodoPanel);
   }
 
   // ── Registration entry point ────────────────────────────────────────────────

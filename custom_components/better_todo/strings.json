@@ -3,21 +3,60 @@
     "todo": {
       "shopping_list": {
         "name": "Shopping List"
+      },
+      "alexa_shop": {
+        "name": "Amazon Alexa Shopping List"
+      },
+      "alexa_todo": {
+        "name": "Amazon Alexa To-do List"
       }
     }
   },
   "config": {
     "step": {
       "user": {
+        "title": "Better ToDo",
+        "menu_options": {
+          "task_list": "Create a Better To-do list",
+          "alexa": "Connect Amazon Alexa lists"
+        }
+      },
+      "task_list": {
         "data": {
-          "todo_list_name": "To-do list name"
+          "todo_list_name": "To-do list name",
+          "show_native_todo": "Show the Home Assistant To-do panel in the sidebar"
         },
         "description": "Please enter the name for your Better To-do list.",
         "title": "Create a Better To-do list"
+      },
+      "alexa": {
+        "title": "Connect Amazon Alexa lists",
+        "description": "Sign in with your Amazon account and enter a current code from your authenticator app. Better ToDo saves the Amazon session in Home Assistant.",
+        "data": {
+          "alexa_email": "Amazon account email",
+          "password": "Amazon password",
+          "otp": "Authenticator code"
+        }
+      },
+      "reconfigure": {
+        "title": "Home Assistant To-do panel",
+        "description": "This setting changes the sidebar for the Home Assistant instance. The To-do panel remains available at /todo.",
+        "data": {
+          "show_native_todo": "Show the Home Assistant To-do panel in the sidebar"
+        }
       }
     },
     "abort": {
-      "already_configured": "[%key:common::config_flow::abort::already_configured_service%]"
+      "already_configured": "[%key:common::config_flow::abort::already_configured_service%]",
+      "alexa_devices_configured": "Use Alexa Devices to sync your Alexa lists.",
+      "alexa_dependency": "The Amazon Alexa client is unavailable on this Home Assistant installation.",
+      "alexa_no_lists": "Amazon did not return a built-in shopping or to-do list.",
+      "alexa_wrong_account": "Sign in with the Amazon account originally connected to Better ToDo.",
+      "reconfigure_successful": "The Home Assistant To-do panel setting was updated."
+    },
+    "error": {
+      "alexa_invalid_auth": "Amazon could not sign in. Check the password and enter a fresh authenticator code.",
+      "alexa_cannot_connect": "Could not read the Amazon Alexa lists. Try again."
     }
   },
   "options": {
@@ -44,6 +83,9 @@
           "completed_retention_months": "Tasks are removed after this many months from their completion date."
         }
       }
+    },
+    "abort": {
+      "alexa_list_settings": "Link Alexa lists under Two-way sync in each Better ToDo list’s settings."
     }
   },
   "services": {
