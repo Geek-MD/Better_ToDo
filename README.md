@@ -8,7 +8,7 @@
 
 Better To-do brings household tasks and groceries into one place in Home Assistant. Keep track of what’s due, see who’s doing it, and let recurring chores schedule themselves. When you’re making a shopping list, Better To-do can suggest the things you tend to buy again.
 
-Tasks and groceries have their own lists and live in your Home Assistant installation. Use the Better ToDo panel from the sidebar, or put a list on an existing Home Assistant dashboard. If you already add items through Alexa, you can keep doing that and manage the same linked items from Better ToDo.
+Tasks and groceries have their own lists and live in your Home Assistant installation. Use the Better ToDo panel from the sidebar, or put a list on an existing Home Assistant dashboard. On wider screens, you can scroll through a list while keeping Better ToDo navigation and Settings in view. If you already add items through Alexa, you can keep doing that and manage the same linked items from Better ToDo.
 
 [What you can do](#what-you-can-do) · [Get started](#get-started) · [Connect Alexa](#connect-amazon-alexa) · [Sync other lists](#sync-other-lists) · [Automation reference](#automation-reference)
 
@@ -22,7 +22,7 @@ Set a chore to repeat and check it off when you’re done. Better ToDo records t
 
 ### Make the next shopping trip easier
 
-Add a product, give it a quantity, and Better ToDo places it under a shopping category. Move a product to a different category and the list remembers your choice the next time you add it. Use the trash icon or the editor to delete a product or task after confirming.
+Add a product, give it a quantity, and Better ToDo places it under a shopping category. On wider screens, categories fit into up to four columns, with the next category going beneath the shortest column. The compact layout shows one column. Move a product to a different category and the list remembers your choice the next time you add it. Use the trash icon or the editor to delete a product or task after confirming.
 
 As you check off purchases, Better ToDo looks for patterns in the days you bought each product. Milk might come back every few days, while detergent might come back every month. When a product is due, it appears under **Suggestions**, just below the progress meter. Tap **✓** to add it with its last quantity and unit, or tap **×** and confirm to skip this purchase cycle. Only accepted suggestions become regular shopping items and can sync to linked lists.
 

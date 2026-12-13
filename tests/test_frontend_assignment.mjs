@@ -53,13 +53,13 @@ function loadPanel(globals = {}) {
   assert.equal(elements.get("better-todo-panel-v154"), legacy);
   assert.equal(elements.get("better-todo-panel-v155"), legacy);
   assert.equal(elements.get("better-todo-panel-v156"), legacy);
-  assert.ok(elements.has("better-todo-panel-v171"));
+  assert.ok(elements.has("better-todo-panel-v172"));
   return elements;
 }
 
 test("only Better ToDo task lists offer assignment, even without state attributes", () => {
   const elements = loadPanel();
-  const list = new (elements.get("better-todo-task-list-v171"))();
+  const list = new (elements.get("better-todo-task-list-v172"))();
   list.hass = {
     states: { "todo.home": { attributes: {} } },
     entities: {
@@ -77,7 +77,7 @@ test("only Better ToDo task lists offer assignment, even without state attribute
 });
 
 test("external integrations move between accordions as explicit links change", async () => {
-  const Panel = loadPanel().get("better-todo-panel-v171");
+  const Panel = loadPanel().get("better-todo-panel-v172");
   const panel = new Panel();
   const dialogs = new Set();
   const requests = [];
@@ -143,7 +143,7 @@ test("external integrations move between accordions as explicit links change", a
 });
 
 test("admins can change native To-do sidebar visibility from panel settings", async () => {
-  const Panel = loadPanel().get("better-todo-panel-v171");
+  const Panel = loadPanel().get("better-todo-panel-v172");
   const panel = new Panel();
   const requests = [];
   let visible = false;
@@ -181,7 +181,7 @@ test("admins can change native To-do sidebar visibility from panel settings", as
 
 test("suggestions appear below shopping progress and use separate actions", async () => {
   const elements = loadPanel();
-  const list = new (elements.get("better-todo-shopping-list-v171"))();
+  const list = new (elements.get("better-todo-shopping-list-v172"))();
   const suggestion = { id: "leche:2026-12-02", summary: "Leche", quantity: "2", unit: "L" };
   const calls = [];
   list.entityId = "todo.shopping";
@@ -225,16 +225,65 @@ test("suggestions appear below shopping progress and use separate actions", asyn
   }
 });
 
+test("shopping categories pack under the shortest column and return to normal flow on phones", () => {
+  let columnCount = 4;
+  const elements = loadPanel({
+    getComputedStyle: () => ({
+      getPropertyValue: (name) => name === "--category-columns" ? String(columnCount) : "",
+      rowGap: "12px",
+    }),
+  });
+  const list = new (elements.get("better-todo-shopping-list-v172"))();
+  let currentLayout = null;
+  const layoutProperties = new Map();
+  const cards = [100, 260, 180, 120, 50, 60].map((height) => {
+    const properties = new Map();
+    return {
+      properties,
+      style: { setProperty: (name, value) => properties.set(name, value) },
+      getBoundingClientRect: () => {
+        assert.ok(currentLayout === null || currentLayout === String(columnCount));
+        return { height };
+      },
+    };
+  });
+  list._categoryGrid = {
+    children: cards,
+    getAttribute: () => currentLayout,
+    removeAttribute: () => { currentLayout = null; },
+    setAttribute: (name, value) => { currentLayout = value; },
+    style: {
+      setProperty: (name, value) => layoutProperties.set(name, value),
+      removeProperty: (name) => layoutProperties.delete(name),
+    },
+  };
+
+  list._layoutCategories();
+  assert.deepEqual(cards.map((card) => card.properties.get("--masonry-column")), ["1", "2", "3", "4", "1", "4"]);
+  assert.deepEqual(cards.map((card) => card.properties.get("--masonry-top")), ["0px", "0px", "0px", "0px", "112px", "132px"]);
+  assert.equal(layoutProperties.get("--masonry-height"), "260px");
+
+  columnCount = 2;
+  list._layoutCategories();
+  assert.equal(currentLayout, "2");
+  assert.equal(cards[2].properties.get("--masonry-top"), "112px");
+
+  columnCount = 1;
+  list._layoutCategories();
+  assert.equal(currentLayout, null);
+  assert.equal(layoutProperties.has("--masonry-height"), false);
+});
+
 test("shopping products include a quantity and only occupied categories are shown", async () => {
   const elements = loadPanel();
-  const list = new (elements.get("better-todo-shopping-list-v171"))();
+  const list = new (elements.get("better-todo-shopping-list-v172"))();
   const categoryStyles = list.constructor.styles.map((style) => style.cssText).join("\n");
   assert.match(categoryStyles, /\.shopping-add \.quick-entry input\s*\{[^}]*block-size:\s*48px/);
   assert.match(categoryStyles, /input\[name="quantity"\]\s*\{[^}]*flex: none; inline-size: 5rem/);
   assert.match(categoryStyles, /container: shopping-list \/ inline-size/);
-  assert.match(categoryStyles, /\.shopping-categories\s*\{\s*display: grid; grid-template-columns: minmax\(0, 1fr\);\s*grid-auto-flow: row/);
+  assert.match(categoryStyles, /grid-template-columns: repeat\(var\(--shopping-column-limit, var\(--category-columns\)\), minmax\(0, 1fr\)\)/);
   const breakpoints = [...categoryStyles.matchAll(
-    /@container shopping-list \(min-width: (\d+)px\)\s*\{\s*\.shopping-categories\s*\{\s*grid-template-columns: repeat\((\d+), minmax\(0, 1fr\)\)/g,
+    /@container shopping-list \(min-width: (\d+)px\)\s*\{\s*\.shopping-categories\s*\{\s*--category-columns: (\d+)/g,
   )].map(([, width, columns]) => [Number(width), Number(columns)]);
   assert.deepEqual(breakpoints, [[400, 2], [620, 3], [840, 4]]);
   const calls = [];
@@ -367,7 +416,7 @@ function dragEvent(target) {
 
 test("task drops assign and unassign by user ID, including empty columns", async () => {
   const elements = loadPanel();
-  const list = new (elements.get("better-todo-task-list-v171"))();
+  const list = new (elements.get("better-todo-task-list-v172"))();
   const task = { uid: "a", summary: "Comprar flores", status: "needs_action" };
   const attributes = { task_assignees: {} };
   const calls = [];
@@ -407,7 +456,7 @@ test("task drops assign and unassign by user ID, including empty columns", async
 
 test("tasks are ordered from highest priority to lowest inside a due section", () => {
   const elements = loadPanel();
-  const list = new (elements.get("better-todo-task-list-v171"))();
+  const list = new (elements.get("better-todo-task-list-v172"))();
   list.entityId = "todo.home";
   list._loading = false;
   list._items = [
@@ -433,7 +482,7 @@ test("tasks are ordered from highest priority to lowest inside a due section", (
 
 test("touch handles drop on the category under the pointer and cancel on capture loss", async () => {
   const elements = loadPanel();
-  const list = new (elements.get("better-todo-shopping-list-v171"))();
+  const list = new (elements.get("better-todo-shopping-list-v172"))();
   const product = { uid: "a", summary: "Uvas" };
   const moves = [];
   list._moveProductToCategory = (uid, category) => moves.push([uid, category]);
@@ -481,7 +530,7 @@ test("deadline sections and list progress use the same local seven-day window", 
     static now() { return now; }
   }
   const elements = loadPanel({ Date: Clock });
-  const list = new (elements.get("better-todo-task-list-v171"))();
+  const list = new (elements.get("better-todo-task-list-v172"))();
   list.entityId = "todo.home";
   list.hass = {
     locale: { language: "es", time_zone: "server" },
@@ -547,7 +596,7 @@ test("the visible board refresh timer targets an exact upcoming deadline", () =>
     clearTimeout() {},
     setTimeout(callback, delay) { delays.push(delay); },
   });
-  const list = new (elements.get("better-todo-task-list-v171"))();
+  const list = new (elements.get("better-todo-task-list-v172"))();
   list.isConnected = true;
   list.entityId = "todo.home";
   list.hass = { states: { "todo.home": { attributes: { task_assignees: {} } } } };
@@ -562,7 +611,7 @@ test("the visible board refresh timer targets an exact upcoming deadline", () =>
 
 test("create, reassign and clear an assignee with the appropriate service", async () => {
   const elements = loadPanel();
-  const dialog = new (elements.get("better-todo-task-dialog-v171"))();
+  const dialog = new (elements.get("better-todo-task-dialog-v172"))();
   const calls = [];
   dialog.entityId = "todo.home";
   dialog.supportsAssignment = true;
@@ -599,7 +648,7 @@ test("create, reassign and clear an assignee with the appropriate service", asyn
 
 test("shopping row deletes directly and preserves the editor of another product", async () => {
   const elements = loadPanel();
-  const list = new (elements.get("better-todo-shopping-list-v171"))();
+  const list = new (elements.get("better-todo-shopping-list-v172"))();
   const item = { uid: "milk", summary: "Milk", status: "needs_action" };
   const other = { uid: "bread", summary: "Bread", status: "needs_action" };
   const calls = [];
@@ -637,8 +686,8 @@ test("editors delete by item ID and stay open if the service fails", async () =>
   const elements = loadPanel({
     window: { confirm(message) { prompts.push(message); return confirmDelete; } },
   });
-  const task = new (elements.get("better-todo-task-dialog-v171"))();
-  const shopping = new (elements.get("better-todo-shopping-list-v171"))();
+  const task = new (elements.get("better-todo-task-dialog-v172"))();
+  const shopping = new (elements.get("better-todo-shopping-list-v172"))();
   const item = { uid: "item-id", summary: "Milk" };
   const calls = [];
   let fail = true;
@@ -661,7 +710,7 @@ test("editors delete by item ID and stay open if the service fails", async () =>
   assert.match(renderContent(task.render()), /btn-delete[\s\S]*Delete/);
   shopping._editItem(item, {});
 
-  const taskList = new (elements.get("better-todo-task-list-v171"))();
+  const taskList = new (elements.get("better-todo-task-list-v172"))();
   taskList.hass = hass;
   await taskList._deleteTask(item);
   await task._remove();
@@ -692,7 +741,7 @@ test("editors delete by item ID and stay open if the service fails", async () =>
 
 test("administrators can edit Better ToDo list settings and retry a failed save", async () => {
   const elements = loadPanel();
-  const panel = new (elements.get("better-todo-panel-v171"))();
+  const panel = new (elements.get("better-todo-panel-v172"))();
   const calls = [];
   let open = false;
   let fail = true;
@@ -754,7 +803,7 @@ test("panel theme preview is global and only saving persists it", async () => {
       setItem: (key, value) => saved.set(key, value),
     },
   });
-  const Panel = elements.get("better-todo-panel-v171");
+  const Panel = elements.get("better-todo-panel-v172");
   const panel = new Panel();
   panel.isConnected = true;
   panel.hass = {
@@ -812,7 +861,7 @@ test("general settings only change visibility and shopping settings configure im
       setItem: (key, value) => saved.set(key, value),
     },
   });
-  const Panel = elements.get("better-todo-panel-v171");
+  const Panel = elements.get("better-todo-panel-v172");
   const panel = new Panel();
   const calls = [];
   const dialogs = new Set();
