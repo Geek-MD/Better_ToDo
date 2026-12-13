@@ -29,7 +29,7 @@
   function _definePanel() {
     // Keep this release's tags separate from older bundles already registered
     // by Home Assistant in the same browser tab.
-    if (customElements.get("better-todo-panel-v171")) return;
+    if (customElements.get("better-todo-panel-v172")) return;
 
     const LitElement = _getLitElementBase();
     if (!LitElement) return;
@@ -1706,7 +1706,7 @@
       }
     }
 
-    customElements.define("better-todo-task-dialog-v171", BetterTodoTaskDialog);
+    customElements.define("better-todo-task-dialog-v172", BetterTodoTaskDialog);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoTaskList
@@ -1897,7 +1897,7 @@
       }
 
       _dialog() {
-        return this.shadowRoot?.querySelector("better-todo-task-dialog-v171");
+        return this.shadowRoot?.querySelector("better-todo-task-dialog-v172");
       }
 
       _openCreate() {
@@ -2140,14 +2140,14 @@
               : html`<p role="status">${this._itemsError ? _boardText(this.hass)[9] : loading}</p>`)
             : (this._card || html`<p role="status">${loading}</p>`)}
           ${this._actionError ? html`<p role="alert">${this._actionError}</p>` : ""}
-          <better-todo-task-dialog-v171
+          <better-todo-task-dialog-v172
             .hass=${this.hass}
             .entityId=${this.entityId}
             .supportsAssignment=${own}
             .users=${this._users}
             .usersError=${this._usersError}
             @item-saved=${() => this._fetchItems()}
-          ></better-todo-task-dialog-v171>
+          ></better-todo-task-dialog-v172>
         `;
       }
 
@@ -2208,7 +2208,7 @@
       }
     }
 
-    customElements.define("better-todo-task-list-v171", BetterTodoTaskList);
+    customElements.define("better-todo-task-list-v172", BetterTodoTaskList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoShoppingList
@@ -2245,11 +2245,16 @@
         this._editingUid = "";
         this._editDraft = null;
         this._drag = new BoardDrag(this, (uid, category) => this._moveProductToCategory(uid, category));
+        this._categoryGrid = null;
+        this._observedCategories = new Set();
+        this._masonryFrame = null;
+        this._categoryObserver = new ResizeObserver(() => this._scheduleCategoryLayout());
       }
 
       connectedCallback() {
         super.connectedCallback();
         if (this.hasUpdated) {
+          this._observeCategories();
           _startItemSubscription(this);
           this._fetchItems();
         }
@@ -2257,9 +2262,66 @@
 
       disconnectedCallback() {
         super.disconnectedCallback();
+        this._categoryObserver.disconnect();
+        this._observedCategories.clear();
+        this._categoryGrid = null;
+        if (this._masonryFrame !== null) cancelAnimationFrame(this._masonryFrame);
+        this._masonryFrame = null;
         _stopItemSubscription(this);
         this._drag.reset();
         this._fetchSequence++;
+      }
+
+      _observeCategories() {
+        const grid = this.shadowRoot?.querySelector(".shopping-categories");
+        const observed = grid ? new Set([grid, ...grid.children]) : new Set();
+        for (const element of this._observedCategories) {
+          if (!observed.has(element)) this._categoryObserver.unobserve(element);
+        }
+        for (const element of observed) {
+          if (!this._observedCategories.has(element)) this._categoryObserver.observe(element);
+        }
+        this._observedCategories = observed;
+        this._categoryGrid = grid;
+        this._scheduleCategoryLayout();
+      }
+
+      _scheduleCategoryLayout() {
+        if (!this._categoryGrid || this._masonryFrame !== null) return;
+        this._masonryFrame = requestAnimationFrame(() => {
+          this._masonryFrame = null;
+          this._layoutCategories();
+        });
+      }
+
+      _layoutCategories() {
+        const grid = this._categoryGrid;
+        if (!grid) return;
+        const style = getComputedStyle(grid);
+        const columns = Number(style.getPropertyValue("--shopping-column-limit") ||
+          style.getPropertyValue("--category-columns"));
+        if (columns < 2 || !grid.children.length) {
+          grid.removeAttribute("data-masonry");
+          grid.style.removeProperty("--masonry-height");
+          return;
+        }
+
+        const gap = Number.parseFloat(style.rowGap);
+        const columnCount = String(columns);
+        if (grid.getAttribute("data-masonry") !== columnCount) grid.removeAttribute("data-masonry");
+        // Measure the cards at their responsive grid widths. The same tracks
+        // are used for the packed layout, so positioning doesn't change widths.
+        const cards = [...grid.children];
+        const heights = cards.map((card) => card.getBoundingClientRect().height);
+        const nextTop = Array(columns).fill(0);
+        for (const [index, card] of cards.entries()) {
+          const column = nextTop.indexOf(Math.min(...nextTop));
+          card.style.setProperty("--masonry-column", String(column + 1));
+          card.style.setProperty("--masonry-top", `${nextTop[column]}px`);
+          nextTop[column] += heights[index] + gap;
+        }
+        grid.style.setProperty("--masonry-height", `${Math.max(...nextTop) - gap}px`);
+        grid.setAttribute("data-masonry", columnCount);
       }
 
       async _fetchItems() {
@@ -2288,6 +2350,7 @@
 
       updated(changedProps) {
         super.updated(changedProps);
+        if (this.isConnected) this._observeCategories();
         if (changedProps.has("entityId") ||
           (changedProps.has("hass") && changedProps.get("hass")?.connection !== this.hass?.connection)) {
           _startItemSubscription(this);
@@ -2761,17 +2824,26 @@
         return [_boardStyles, css`
           :host { container: shopping-list / inline-size; }
           .shopping-categories {
-            display: grid; grid-template-columns: minmax(0, 1fr);
-            grid-auto-flow: row; gap: 12px; align-items: start;
+            --category-columns: 1;
+            display: grid;
+            grid-template-columns: repeat(var(--shopping-column-limit, var(--category-columns)), minmax(0, 1fr));
+            gap: 12px; align-items: start;
+          }
+          .shopping-categories[data-masonry] {
+            block-size: var(--masonry-height); grid-template-rows: minmax(0, 1fr);
+          }
+          .shopping-categories[data-masonry] > .shopping-category {
+            grid-row: 1; grid-column: var(--masonry-column);
+            margin-block-start: var(--masonry-top);
           }
           @container shopping-list (min-width: 400px) {
-            .shopping-categories { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .shopping-categories { --category-columns: 2; }
           }
           @container shopping-list (min-width: 620px) {
-            .shopping-categories { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+            .shopping-categories { --category-columns: 3; }
           }
           @container shopping-list (min-width: 840px) {
-            .shopping-categories { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+            .shopping-categories { --category-columns: 4; }
           }
           .shopping-category {
             min-inline-size: 0; box-sizing: border-box;
@@ -2828,7 +2900,7 @@
       }
     }
 
-    customElements.define("better-todo-shopping-list-v171", BetterTodoShoppingList);
+    customElements.define("better-todo-shopping-list-v172", BetterTodoShoppingList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoPanel
@@ -3585,7 +3657,10 @@
       }
 
       _setSelectedEntity(entityId) {
+        if (entityId === this._selectedEntityId) return;
         this._selectedEntityId = entityId;
+        const workspace = this.shadowRoot?.querySelector(".workspace");
+        if (workspace) workspace.scrollTop = 0;
         try {
           sessionStorage.setItem("better-todo-selected-entity", entityId);
         } catch {
@@ -3793,15 +3868,15 @@
             </aside>
             <main class="workspace">
               ${this._selectedEntityId ? isShopping ? html`
-                <better-todo-shopping-list-v171 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-shopping-list-v172 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-shopping-list-v171>
+                </better-todo-shopping-list-v172>
               ` : html`
-                <better-todo-task-list-v171 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-task-list-v172 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-task-list-v171>
+                </better-todo-task-list-v172>
               ` : html`<p>${this.hass?.localize("ui.panel.todo.no_lists") || "No lists found."}</p>`}
             </main>
             ${this._renderListSettings()}
@@ -3901,6 +3976,21 @@
             min-height: 100dvh; box-sizing: border-box; display: grid;
             grid-template-columns: clamp(165px, 19%, 248px) minmax(0, 1fr);
             background: var(--bt-canvas); color: var(--bt-ink);
+          }
+          .shell:not(.compact) {
+            --available-height: calc(100dvh - var(--safe-area-inset-top, 0px) - var(--safe-area-inset-bottom, 0px));
+            block-size: var(--available-height);
+            min-height: 0;
+            grid-template-rows: minmax(0, 1fr);
+          }
+          .shell:not(.compact) .workspace {
+            min-block-size: 0;
+            overflow-y: auto;
+            overscroll-behavior-y: contain;
+          }
+          .shell:not(.compact) .list-links {
+            min-block-size: 0;
+            overflow-y: auto;
           }
           .sidebar {
             display: flex; flex-direction: column; gap: 22px; min-width: 0; padding: 20px 12px;
@@ -4026,6 +4116,7 @@
             align-items: center; gap: 8px; border-radius: 0; padding: 10px 12px;
           }
           .compact .list-links { display: none; }
+          .compact .workspace { --shopping-column-limit: 1; }
           .compact .panel-heading { grid-column: 1 / -1; }
           .compact .list-picker { grid-column: 1; }
           .compact .list-create { grid-column: 2; grid-row: 2; margin-block-start: 0; }
@@ -4035,7 +4126,7 @@
       }
     }
 
-    customElements.define("better-todo-panel-v171", BetterTodoPanel);
+    customElements.define("better-todo-panel-v172", BetterTodoPanel);
   }
 
   // ── Registration entry point ────────────────────────────────────────────────
