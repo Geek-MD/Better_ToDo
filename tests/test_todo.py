@@ -531,6 +531,28 @@ async def test_recurring_task_auto_advances(tmp_path: Path, mock_hass, monkeypat
 
 
 @pytest.mark.asyncio
+async def test_reopening_latest_occurrence_restores_recurring_task_after_reload(tmp_path, mock_hass, monkeypatch):
+    from custom_components.better_todo import todo as todo_module
+
+    now = datetime.datetime(2026, 12, 15, 12, tzinfo=datetime.UTC)
+    monkeypatch.setattr(todo_module.dt_util, "now", lambda: now)
+    entity = _make_entity(tmp_path, mock_hass)
+    await entity.async_create_todo_item(TodoItem(summary="Daily task", due=now.date()))
+    active = entity._attr_todo_items[0]
+    await entity._async_set_task_recurrence(item=active.uid, rrule="FREQ=DAILY")
+    await entity.async_update_todo_item(replace(active, status=TodoItemStatus.COMPLETED))
+    entity._calendar = IcsCalendarStream.calendar_from_ics(await entity._store.async_load())
+    await entity.async_update()
+    _, completed = entity._attr_todo_items
+    await entity.async_update_todo_item(replace(completed, status=TodoItemStatus.NEEDS_ACTION))
+    [restored] = entity._attr_todo_items
+    assert restored.uid == active.uid
+    assert restored.due == now.date()
+    assert restored.status is TodoItemStatus.NEEDS_ACTION
+    assert "DAILY" in entity.extra_state_attributes["task_recurrence"][active.uid]
+
+
+@pytest.mark.asyncio
 async def test_final_recurring_occurrence_is_only_completed_once(tmp_path, mock_hass, monkeypatch):
     """A series with no future occurrence keeps a single completed record."""
     from custom_components.better_todo import todo as todo_module

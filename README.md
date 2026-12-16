@@ -18,7 +18,7 @@ Tasks and groceries have their own lists and live in your Home Assistant install
 
 Give a task a due date, set its priority, or assign it to someone in Home Assistant. The board groups tasks by who’s doing them and when they’re due, with a progress meter for work due in the next seven days and tasks without a deadline. On a narrow screen, the columns stack so you can still work through the list on your phone.
 
-Set a chore to repeat and check it off when you’re done. Better ToDo records the completed occurrence and moves the active task to its next due date. **Hide completed** clears the completed rows from view for the current browser session. **List settings** lets you change the list’s name and the retention period for completed items. Cleanup runs at startup and daily, with a default retention of one calendar month.
+Set a chore to repeat and check it off when you’re done. Better ToDo records the completed occurrence and moves the active task to its next due date. **Hide completed** leaves recently completed tasks and purchases visible for 10 minutes so you can uncheck them. Change the delay or turn it off in **Better ToDo → Settings**. **Show completed** lets you see completed items after the delay. The delay preference is saved in this browser. **List settings** lets you change the list’s name and the retention period for completed items. Cleanup runs at startup and daily, with a default retention of one calendar month.
 
 ### Make the next shopping trip easier
 
