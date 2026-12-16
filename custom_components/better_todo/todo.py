@@ -98,6 +98,7 @@ from .store import BetterTodoListStore
 
 _LOGGER = logging.getLogger(__name__)
 _ASSIGNEE_CATEGORY_PREFIX = "better-todo-assignee:"
+_RECURRENCE_ORIGIN_PREFIX = "better-todo-recurrence-origin:"
 
 _QUICK_TAG_RE = re.compile(r"(?<!\S)(?P<tag>%%|[%!#@])(?P<value>\S+)")
 _QUICK_NUMBER_RE = re.compile(r"\d+(?:[.,]\d+)?")
@@ -1157,6 +1158,22 @@ class BetterTodoListEntity(TodoListEntity):
         """Update a task and retain completed occurrences when a series advances."""
         await self._async_update_item(item)
 
+    def _advanced_series_for(self, occurrence: Todo) -> Todo | None:
+        """Find the series if it is still open at the due date reached on completion."""
+        if occurrence.status != TodoStatus.COMPLETED or occurrence.due is None:
+            return None
+        for category in occurrence.categories:
+            if not category.startswith(_RECURRENCE_ORIGIN_PREFIX):
+                continue
+            uid, _, next_due = category.removeprefix(_RECURRENCE_ORIGIN_PREFIX).rpartition("|")
+            series = self._find_ical_todo(uid)
+            if (
+                series is not None and series.rrule and series.status != TodoStatus.COMPLETED
+                and series.due is not None and series.due.isoformat() == next_due
+            ):
+                return series
+        return None
+
     async def _async_update_item(self, item: TodoItem, *, expected: TodoItem | None = None) -> bool:
         async with self._calendar_lock:
             existing = self._find_ical_todo(item.uid)  # type: ignore[arg-type]
@@ -1164,6 +1181,10 @@ class BetterTodoListEntity(TodoListEntity):
                 return False
             item = self._prepare_item_update(item, existing)
             completed_occurrence = None
+            series = (
+                self._advanced_series_for(existing)
+                if existing is not None and item.status == TodoItemStatus.NEEDS_ACTION else None
+            )
 
             if (
                 item.status == TodoItemStatus.COMPLETED
@@ -1181,7 +1202,10 @@ class BetterTodoListEntity(TodoListEntity):
                         status=TodoStatus.COMPLETED,
                         completed=dt_util.now().astimezone(datetime.UTC),
                         description=_encode_description(quantity, category, notes, unit=unit),
-                        categories=existing.categories.copy(),
+                        categories=[
+                            *existing.categories,
+                            f"{_RECURRENCE_ORIGIN_PREFIX}{existing.uid}|{next_due.isoformat()}",
+                        ],
                         priority=existing.priority,
                     )
                     item = dataclasses.replace(
@@ -1192,7 +1216,10 @@ class BetterTodoListEntity(TodoListEntity):
 
             todo = _ha_item_to_ical(item)
             if existing is not None:
-                todo.categories = existing.categories.copy()
+                todo.categories = [
+                    category for category in existing.categories
+                    if item.status != TodoItemStatus.NEEDS_ACTION or not category.startswith(_RECURRENCE_ORIGIN_PREFIX)
+                ]
                 todo.priority = existing.priority
 
             # Preserve the RRULE on updates that don't touch recurrence
@@ -1203,9 +1230,14 @@ class BetterTodoListEntity(TodoListEntity):
             previous_todos = self._calendar.todos.copy()
             previous_timezones = self._calendar.timezones.copy()
             try:
-                await self.hass.async_add_executor_job(todo_store.edit, todo.uid, todo)
-                if completed_occurrence is not None:
-                    await self.hass.async_add_executor_job(todo_store.add, completed_occurrence)
+                if series is not None and existing is not None:
+                    restored = Todo(uid=series.uid, due=existing.due)
+                    await self.hass.async_add_executor_job(todo_store.edit, series.uid, restored)
+                    await self.hass.async_add_executor_job(todo_store.delete, existing.uid)
+                else:
+                    await self.hass.async_add_executor_job(todo_store.edit, todo.uid, todo)
+                    if completed_occurrence is not None:
+                        await self.hass.async_add_executor_job(todo_store.add, completed_occurrence)
                 await self._async_save()
             except Exception:
                 self._calendar.todos[:] = previous_todos

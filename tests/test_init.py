@@ -54,7 +54,7 @@ async def test_async_setup_registers_static_path_and_panel(mock_hass):
     # Panel registered
     mock_register.assert_called_once()
     kwargs = mock_register.call_args.kwargs
-    assert kwargs["webcomponent_name"] == "better-todo-panel-v172"
+    assert kwargs["webcomponent_name"] == "better-todo-panel-v173"
     assert kwargs["frontend_url_path"] == "better-todo"
     assert kwargs["sidebar_title"] == "Better ToDo"
     assert kwargs["sidebar_icon"] == "better-todo:logo"
@@ -406,3 +406,42 @@ async def test_native_sidebar_settings_websocket_requires_admin_and_preserves_na
     connection.send_result.assert_called_with(4, {"visible": True})
     assert mock_hass.data[frontend.DATA_PANELS]["todo"] is panel
     assert panel.sidebar_title == "todo"
+
+
+@pytest.mark.asyncio
+async def test_panel_preferences_are_saved_per_user_and_legacy_does_not_overwrite(mock_hass, monkeypatch):
+    import asyncio
+
+    from custom_components.better_todo import panel_preferences
+
+    mock_hass.data = {}
+    fake_store = MagicMock(async_load=AsyncMock(return_value=None), async_save=AsyncMock())
+
+    class FakeStore:
+        @classmethod
+        def __class_getitem__(cls, _item):
+            return lambda *_args, **_kwargs: fake_store
+
+    monkeypatch.setattr(panel_preferences, "Store", FakeStore)
+    first = MagicMock(user=SimpleNamespace(id="first"))
+    second_device = MagicMock(user=SimpleNamespace(id="first"))
+    other_user = MagicMock(user=SimpleNamespace(id="second"))
+    command = panel_preferences.async_panel_preferences
+
+    await command(mock_hass, first, {"id": 1, "legacy": {"theme": "teal"}})
+    await asyncio.gather(
+        command(mock_hass, first, {"id": 2, "changes": {"completion_minutes": 20}}),
+        command(mock_hass, second_device, {"id": 3, "changes": {"hide_completed": True}}),
+    )
+    await command(mock_hass, second_device, {"id": 4, "legacy": {"theme": "brown", "hide_completed": False}})
+    expected = {"theme": "teal", "completion_minutes": 20, "hide_completed": True}
+    second_device.send_result.assert_called_with(4, expected)
+    await command(mock_hass, other_user, {"id": 5})
+    other_user.send_result.assert_called_with(5, {})
+    assert fake_store.async_save.call_args.args[0] == {"first": expected}
+
+    # A new instance reads the exact preferences that were saved to disk.
+    fake_store.async_load.return_value = fake_store.async_save.call_args.args[0]
+    mock_hass.data = {}
+    await command(mock_hass, second_device, {"id": 6})
+    second_device.send_result.assert_called_with(6, expected)

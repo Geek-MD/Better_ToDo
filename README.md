@@ -18,7 +18,7 @@ Tasks and groceries have their own lists and live in your Home Assistant install
 
 Give a task a due date, set its priority, or assign it to someone in Home Assistant. The board groups tasks by who’s doing them and when they’re due, with a progress meter for work due in the next seven days and tasks without a deadline. On a narrow screen, the columns stack so you can still work through the list on your phone.
 
-Set a chore to repeat and check it off when you’re done. Better ToDo records the completed occurrence and moves the active task to its next due date. **Hide completed** clears the completed rows from view for the current browser session. **List settings** lets you change the list’s name and the retention period for completed items. Cleanup runs at startup and daily, with a default retention of one calendar month.
+Set a chore to repeat and check it off when you’re done. Better ToDo records the completed occurrence and moves the active task to its next due date. **Hide completed** leaves recently completed tasks and purchases visible for 10 minutes so you can uncheck them. Change the delay or turn it off in **Better ToDo → Settings**. **Show completed** lets you see completed items after the delay. The delay preference follows your Home Assistant account. **List settings** lets you change the list’s name and the retention period for completed items. Cleanup runs at startup and daily, with a default retention of one calendar month.
 
 ### Make the next shopping trip easier
 
@@ -62,7 +62,7 @@ Use **New list** in the panel when you want another task list. Each list is save
 
 Add **Milk #2** to Shopping and **Take out the bins %%tuesday** to your task list. Better ToDo stores the quantity and recurrence, and the titles stay clean. You can also set those values from the item editor.
 
-The panel uses Home Assistant’s language and works in English, Spanish, Portuguese, French, and German. Use **Settings → Appearance** to preview a palette and save it in your browser.
+The panel uses Home Assistant’s language and works in English, Spanish, Portuguese, French, and German. Use **Settings → Appearance** to choose a palette. Better ToDo saves the palette, list visibility, and completed-item preferences in Home Assistant so they follow your account across devices. To bring over browser preferences from a previous version, open Better ToDo in the browser where you set them.
 
 ## Connect Amazon Alexa
 
@@ -93,7 +93,7 @@ Open **Better ToDo → Settings → External lists**. The three expandable secti
 |---|---|
 | **Two-way sync** | New items, titles, completion, and reopening in both directions. Task notes sync when the provider supports descriptions. |
 | **Import purchases** | Pending purchases come into Better ToDo. Checking them off in Better ToDo completes them in the source list. |
-| **External list visibility** | Controls which external lists appear in the Better ToDo sidebar and list picker on this browser. |
+| **External list visibility** | Controls which external lists appear in the Better ToDo sidebar and list picker for your Home Assistant account. |
 
 You can also manage links from an individual list’s **List settings**.
 
