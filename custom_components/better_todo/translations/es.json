@@ -84,8 +84,8 @@
       }
     },
     "add_assigned_task": {
-      "name": "Agregar tarea asignada",
-      "description": "Crea una tarea asignada a un usuario de Home Assistant.",
+      "name": "Crear tarea con asignación opcional",
+      "description": "Crea una tarea con asignación y repetición opcionales.",
       "fields": {
         "summary": {"name": "Nombre de la tarea"},
         "user_id": {"name": "ID del usuario"},

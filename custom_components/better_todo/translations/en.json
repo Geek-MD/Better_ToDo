@@ -84,8 +84,8 @@
       }
     },
     "add_assigned_task": {
-      "name": "Add assigned task",
-      "description": "Creates a task assigned to a Home Assistant user.",
+      "name": "Add task with optional assignment",
+      "description": "Creates a task with optional assignment and recurrence.",
       "fields": {
         "summary": {"name": "Task name"},
         "user_id": {"name": "User ID"},
