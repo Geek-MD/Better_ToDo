@@ -243,11 +243,11 @@
       _listSettingsTranslations[hass?.locale?.language?.split("-")[0]] || _listSettingsTranslations.en;
 
     const _externalListLabels = {
-      en: ["Settings", "External lists", "Show in panel", "Visibility is saved in this browser.", "No external lists found."],
-      es: ["Configuración", "Listas externas", "Mostrar en el panel", "La visibilidad se guarda en este navegador.", "No se encontraron listas externas."],
-      de: ["Einstellungen", "Externe Listen", "Im Panel anzeigen", "Die Sichtbarkeit wird in diesem Browser gespeichert.", "Keine externen Listen gefunden."],
-      fr: ["Paramètres", "Listes externes", "Afficher dans le panneau", "La visibilité est enregistrée dans ce navigateur.", "Aucune liste externe trouvée."],
-      pt: ["Configurações", "Listas externas", "Mostrar no painel", "A visibilidade é salva neste navegador.", "Nenhuma lista externa encontrada."],
+      en: ["Settings", "External lists", "Show in panel", "Visibility is saved to your Home Assistant account.", "No external lists found."],
+      es: ["Configuración", "Listas externas", "Mostrar en el panel", "La visibilidad se guarda en tu cuenta de Home Assistant.", "No se encontraron listas externas."],
+      de: ["Einstellungen", "Externe Listen", "Im Panel anzeigen", "Die Sichtbarkeit wird in deinem Home Assistant-Konto gespeichert.", "Keine externen Listen gefunden."],
+      fr: ["Paramètres", "Listes externes", "Afficher dans le panneau", "La visibilité est enregistrée dans votre compte Home Assistant.", "Aucune liste externe trouvée."],
+      pt: ["Configurações", "Listas externas", "Mostrar no painel", "A visibilidade é salva na sua conta do Home Assistant.", "Nenhuma lista externa encontrada."],
     };
     const _nativeSidebarLabels = {
       en: ["Show the Home Assistant To-do panel in the sidebar", "Could not load the sidebar setting.", "Could not save the sidebar setting."],
@@ -2969,6 +2969,43 @@
     ];
     const _legacyPanelThemes = new Map([["ocean", "teal"], ["forest", "green"], ["sunset", "orange"]]);
     const _panelThemeKey = "better-todo-panel-theme";
+    const _panelPreferencesErrors = {
+      en: ["Could not load panel preferences.", "Could not save panel preferences."],
+      es: ["No se pudieron cargar las preferencias del panel.", "No se pudieron guardar las preferencias del panel."],
+      de: ["Panel-Einstellungen konnten nicht geladen werden.", "Panel-Einstellungen konnten nicht gespeichert werden."],
+      fr: ["Impossible de charger les préférences du panneau.", "Impossible d’enregistrer les préférences du panneau."],
+      pt: ["Não foi possível carregar as preferências do painel.", "Não foi possível salvar as preferências do painel."],
+    };
+    const _panelPreferencesText = (hass) =>
+      _panelPreferencesErrors[hass?.locale?.language?.split("-")[0]] || _panelPreferencesErrors.en;
+
+    function _legacyPanelPreferences() {
+      const read = (key, session = false, json = false) => {
+        try {
+          const value = (session ? sessionStorage : localStorage).getItem(key);
+          return json ? JSON.parse(value) : value;
+        } catch {
+          return null;
+        }
+      };
+      const legacy = {};
+      const theme = read(_panelThemeKey);
+      const resolvedTheme = _legacyPanelThemes.get(theme) ?? theme;
+      if (_panelThemes.includes(resolvedTheme)) legacy.theme = resolvedTheme;
+      const hidden = read(_hiddenListsKey, false, true);
+      if (Array.isArray(hidden)) {
+        legacy.hidden_lists = hidden.filter((id) => typeof id === "string" && /^todo\.[a-z0-9_]+$/.test(id));
+      }
+      const completion = read(_completionPreferencesKey, false, true);
+      if (typeof completion?.enabled === "boolean") legacy.completion_enabled = completion.enabled;
+      if (Number.isSafeInteger(completion?.minutes) && completion.minutes > 0) {
+        legacy.completion_minutes = completion.minutes;
+      }
+      const hideCompleted = read("better-todo-hide-completed", true);
+      if (hideCompleted === "true" || hideCompleted === "false") legacy.hide_completed = hideCompleted === "true";
+      return legacy;
+    }
+
     const _appearanceLabels = {
       en: ["Appearance", "Default", "Orange", "Red", "Pink", "Purple", "Deep purple", "Indigo",
         "Blue", "Blue grey", "Cyan", "Green", "Teal", "Grey", "Brown", "High contrast"],
@@ -3002,6 +3039,7 @@
           _hiddenLists: { state: true },
           _panelTheme: { state: true },
           _themePreview: { state: true },
+          _preferencesError: { state: true },
         };
       }
 
@@ -3011,14 +3049,6 @@
         this._selectedEntityId = null;
         this._hideCompleted = false;
         this._completionPreferences = _defaultCompletionPreferences;
-        try {
-          const saved = JSON.parse(localStorage.getItem(_completionPreferencesKey));
-          if (typeof saved?.enabled === "boolean" && Number.isSafeInteger(saved.minutes) && saved.minutes > 0) {
-            this._completionPreferences = saved;
-          }
-        } catch {
-          // Defaults remain usable without browser storage.
-        }
         this._creatingList = false;
         this._savingList = false;
         this._listError = "";
@@ -3027,26 +3057,14 @@
         this._externalSync = null;
         this._onIntegrationFocus = () => this._refreshIntegrationSettings();
         this._hiddenLists = new Set();
-        try {
-          const hidden = JSON.parse(localStorage.getItem(_hiddenListsKey));
-          if (Array.isArray(hidden)) this._hiddenLists = new Set(hidden);
-        } catch {
-          // Keep visibility controls usable without browser storage.
-        }
         this._panelTheme = "default";
         this._themePreview = null;
-        try {
-          const savedTheme = localStorage.getItem(_panelThemeKey);
-          const theme = _legacyPanelThemes.get(savedTheme) ?? savedTheme;
-          if (_panelThemes.includes(theme)) this._panelTheme = theme;
-        } catch {
-          // The picker still works when browser storage is unavailable.
-        }
+        this._preferencesError = "";
+        this._preferenceSession = null;
         try {
           this._selectedEntityId = sessionStorage.getItem("better-todo-selected-entity");
-          this._hideCompleted = sessionStorage.getItem("better-todo-hide-completed") === "true";
         } catch {
-          // Browser storage can be unavailable.
+          // The active list can still be selected without browser storage.
         }
         this._todoListsCache = [];
         this._todoStateRefs = new Map();
@@ -3424,22 +3442,74 @@
       _saveExternalLists(event) {
         event.preventDefault();
         if (!this._externalLists) return;
-        this._hiddenLists = this._externalLists.hidden;
-        try {
-          localStorage.setItem(_hiddenListsKey, JSON.stringify([...this._hiddenLists]));
-        } catch {
-          // Apply visibility for this panel instance.
-        }
+        const saved = this._savePanelPreferences({ hidden_lists: [...this._externalLists.hidden] });
         this._closeExternalLists();
+        return saved;
       }
 
       _setCompletionPreferences(changes) {
-        this._completionPreferences = { ...this._completionPreferences, ...changes };
-        try {
-          localStorage.setItem(_completionPreferencesKey, JSON.stringify(this._completionPreferences));
-        } catch {
-          // Apply the preference for this panel instance.
-        }
+        const preferences = {};
+        if ("enabled" in changes) preferences.completion_enabled = changes.enabled;
+        if ("minutes" in changes) preferences.completion_minutes = changes.minutes;
+        return this._savePanelPreferences(preferences);
+      }
+
+      _applyPanelPreferences(session) {
+        const preferences = { ...session.saved, ...Object.assign({}, ...session.pending) };
+        this._panelTheme = preferences.theme ?? "default";
+        this._hiddenLists = new Set(preferences.hidden_lists);
+        this._hideCompleted = preferences.hide_completed ?? false;
+        this._completionPreferences = {
+          enabled: preferences.completion_enabled ?? _defaultCompletionPreferences.enabled,
+          minutes: preferences.completion_minutes ?? _defaultCompletionPreferences.minutes,
+        };
+      }
+
+      _loadPanelPreferences() {
+        const hass = this.hass;
+        const userId = hass?.user?.id;
+        if (!userId) return;
+        const current = this._preferenceSession;
+        if (current?.userId === userId && current.connection === hass.connection) return current;
+        const session = { userId, connection: hass.connection, saved: {}, pending: [] };
+        this._preferenceSession = session;
+        this._preferencesError = "";
+        this._applyPanelPreferences(session);
+        const legacy = _legacyPanelPreferences();
+        session.queue = (async () => {
+          try {
+            const saved = await hass.callWS({ type: "better_todo/panel_preferences", legacy });
+            if (this._preferenceSession !== session) return;
+            session.saved = saved;
+            this._applyPanelPreferences(session);
+          } catch {
+            if (this._preferenceSession === session) this._preferencesError = _panelPreferencesText(hass)[0];
+          }
+        })();
+        return session;
+      }
+
+      _savePanelPreferences(changes) {
+        const session = this._loadPanelPreferences();
+        if (!session) return;
+        const hass = this.hass;
+        session.pending.push(changes);
+        this._applyPanelPreferences(session);
+        session.queue = session.queue.then(async () => {
+          if (this._preferenceSession !== session) return;
+          try {
+            const saved = await hass.callWS({ type: "better_todo/panel_preferences", changes });
+            if (this._preferenceSession !== session) return;
+            session.saved = saved;
+            this._preferencesError = "";
+          } catch {
+            if (this._preferenceSession === session) this._preferencesError = _panelPreferencesText(hass)[1];
+          } finally {
+            session.pending.shift();
+            if (this._preferenceSession === session) this._applyPanelPreferences(session);
+          }
+        });
+        return session.queue;
       }
 
       _renderCompletionPreferences() {
@@ -3776,12 +3846,7 @@
       }
 
       _toggleCompleted() {
-        this._hideCompleted = !this._hideCompleted;
-        try {
-          sessionStorage.setItem("better-todo-hide-completed", String(this._hideCompleted));
-        } catch {
-          // The current filter still works without browser storage.
-        }
+        return this._savePanelPreferences({ hide_completed: !this._hideCompleted });
       }
 
       async _openAppearance() {
@@ -3801,13 +3866,9 @@
       _saveAppearance(event) {
         event.preventDefault();
         if (!_panelThemes.includes(this._themePreview)) return;
-        this._panelTheme = this._themePreview;
-        try {
-          localStorage.setItem(_panelThemeKey, this._panelTheme);
-        } catch {
-          // Keep the chosen theme active for this panel instance.
-        }
+        const saved = this._savePanelPreferences({ theme: this._themePreview });
         this._closeAppearance();
+        return saved;
       }
 
       _renderAppearance(appearance, themeNames) {
@@ -3902,6 +3963,7 @@
 
       willUpdate(changedProps) {
         super.willUpdate(changedProps);
+        if (changedProps.has("hass")) this._loadPanelPreferences();
         if (this.hass && (!this.hass.states?.[this._selectedEntityId] || this._hiddenLists.has(this._selectedEntityId))) {
           this._selectedEntityId = this._getVisibleLists()[0]?.entity_id ?? null;
         }
@@ -3974,6 +4036,7 @@
               ` : ""}
             </aside>
             <main class="workspace">
+              ${this._preferencesError ? html`<p role="alert">${this._preferencesError}</p>` : ""}
               ${this._selectedEntityId ? isShopping ? html`
                 <better-todo-shopping-list-v173 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}

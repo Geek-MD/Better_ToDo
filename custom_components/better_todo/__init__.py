@@ -45,6 +45,7 @@ from .native_sidebar import (
     async_set_native_todo_visible,
     async_setup_native_todo_sidebar,
 )
+from .panel_preferences import async_panel_preferences
 from .shopping_sync import supports_shopping_sync
 from .store import BetterTodoListStore
 
@@ -413,6 +414,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     # Change the path itself so caches that ignore query parameters can't serve
     # an older panel bundle after Home Assistant restarts on updated files.
     js_url = f"/better_todo_static/better-todo-panel.{fingerprint}.js"
+    websocket_api.async_register_command(hass, async_panel_preferences)
     websocket_api.async_register_command(hass, _async_assignees)
     websocket_api.async_register_command(hass, _async_list_settings)
     websocket_api.async_register_command(hass, _async_native_todo_sidebar)

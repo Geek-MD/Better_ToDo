@@ -120,7 +120,7 @@ def _register_ha_stubs() -> None:
         def __class_getitem__(cls, _item):
             return cls
 
-        def __init__(self, *args):
+        def __init__(self, *args, **kwargs):
             pass
 
         async def async_load(self):

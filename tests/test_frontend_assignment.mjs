@@ -852,13 +852,23 @@ test("panel theme preview is global and only saving persists it", async () => {
   });
   const Panel = elements.get("better-todo-panel-v173");
   const panel = new Panel();
+  let server = {};
+  const requests = [];
+  const settingsAPI = async (message) => {
+    requests.push(message);
+    server = { ...message.legacy, ...server, ...message.changes };
+    return server;
+  };
   panel.isConnected = true;
   panel.hass = {
+    user: { id: "user" },
+    callWS: settingsAPI,
     locale: { language: "es-CL" },
     localize: () => "",
     states: {},
     themes: { darkMode: true },
   };
+  await panel._loadPanelPreferences().queue;
   let open = false;
   panel.shadowRoot = {
     querySelector: (selector) => selector === ".appearance-dialog" ? {
@@ -878,26 +888,41 @@ test("panel theme preview is global and only saving persists it", async () => {
   assert.equal(open, true);
   panel._themePreview = "teal";
   assert.match(content(), /<div class="shell " [^>]+data-theme=teal\b/);
-  assert.equal(saved.size, 0);
+  assert.equal(requests.length, 1);
   panel._closeAppearance();
   assert.equal(open, false);
   assert.match(content(), /<div class="shell " [^>]+data-theme=default\b/);
 
   await panel._openAppearance();
   panel._themePreview = "deep-purple";
-  panel._saveAppearance({ preventDefault() {} });
+  await panel._saveAppearance({ preventDefault() {} });
   assert.equal(open, false);
   for (const entityId of ["todo.home", "todo.work"]) {
     panel._setSelectedEntity(entityId);
     assert.match(content(), /<div class="shell " [^>]+data-theme=deep-purple\b/);
   }
-  assert.equal(new Panel()._panelTheme, "deep-purple");
+  await panel._setCompletionPreferences({ enabled: false, minutes: 20 });
+  await panel._toggleCompleted();
+  assert.equal(saved.size, 0);
+  assert.equal(server.theme, "deep-purple");
+  // A stale theme in another browser must not replace the server preference.
+  saved.set("better-todo-panel-theme", "forest");
+  const anotherBrowser = new Panel();
+  anotherBrowser.hass = { ...panel.hass, callWS: settingsAPI };
+  await anotherBrowser._loadPanelPreferences().queue;
+  assert.equal(anotherBrowser._panelTheme, "deep-purple");
+  assert.equal(anotherBrowser._hideCompleted, true);
+  assert.equal(anotherBrowser._completionPreferences.enabled, false);
+  assert.equal(anotherBrowser._completionPreferences.minutes, 20);
+
   for (const [oldTheme, newTheme] of [["ocean", "teal"], ["forest", "green"], ["sunset", "orange"]]) {
+    server = {};
     saved.set("better-todo-panel-theme", oldTheme);
-    assert.equal(new Panel()._panelTheme, newTheme);
+    const newAccount = new Panel();
+    newAccount.hass = { ...panel.hass, callWS: settingsAPI };
+    await newAccount._loadPanelPreferences().queue;
+    assert.equal(newAccount._panelTheme, newTheme);
   }
-  saved.set("better-todo-panel-theme", "unknown");
-  assert.equal(new Panel()._panelTheme, "default");
 });
 
 test("general settings only change visibility and shopping settings configure imports", async () => {
@@ -911,6 +936,7 @@ test("general settings only change visibility and shopping settings configure im
   const Panel = elements.get("better-todo-panel-v173");
   const panel = new Panel();
   const calls = [];
+  let preferences = {};
   const dialogs = new Set();
   const externalLists = [
     { id: "alexa", entity_id: "todo.alexa", name: "Alexa shopping", can_link: true, can_sync: true, enabled: false },
@@ -922,7 +948,7 @@ test("general settings only change visibility and shopping settings configure im
     close() { dialogs.delete(name); },
   }) };
   panel.hass = {
-    user: { is_admin: false },
+    user: { id: "user", is_admin: false },
     localize: () => "",
     entities: {
       "todo.alexa": { platform: "alexa_devices" },
@@ -934,6 +960,10 @@ test("general settings only change visibility and shopping settings configure im
       "todo.tasks": { entity_id: "todo.tasks", attributes: { friendly_name: "Alexa tasks" } },
     },
     async callWS(message) {
+      if (message.type === "better_todo/panel_preferences") {
+        preferences = { ...message.legacy, ...preferences, ...message.changes };
+        return preferences;
+      }
       calls.push(JSON.parse(JSON.stringify(message)));
       return {
         name: "Shopping", cleanup_enabled: true, retention_months: 1,
@@ -953,10 +983,10 @@ test("general settings only change visibility and shopping settings configure im
   assert.doesNotMatch(content(), /Sync purchases|Sync tasks|Import purchases/);
   panel._changeExternalVisibility("todo.alexa", false);
   panel._changeExternalVisibility("todo.tasks", false);
-  panel._saveExternalLists({ preventDefault() {} });
+  await panel._saveExternalLists({ preventDefault() {} });
   assert.deepEqual(calls, []);
   assert.equal(panel._getVisibleLists().map((list) => list.entity_id).join(), "todo.shopping");
-  assert.equal(new Panel()._hiddenLists.size, 2);
+  assert.equal(preferences.hidden_lists.length, 2);
 
   panel.hass.user.is_admin = true;
   panel._selectedEntityId = "todo.shopping";
