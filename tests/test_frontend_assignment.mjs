@@ -321,12 +321,67 @@ test("completed tasks and purchases remain visible until their grace period ends
   }
 });
 
+test("quick entry submits tags from below progress and keeps the text on failure", async () => {
+  const elements = loadPanel();
+  for (const [kind, label, summary] of [
+    ["task", "Nueva tarea", "Preparar informe !1 +Ana *mañana @Casa // Adjuntar PDF"],
+    ["shopping", "Añadir producto", "Leche #2 // Sin lactosa"],
+  ]) {
+    const List = elements.get(`better-todo-${kind}-list-v174`);
+    const list = new List();
+    const id = `todo.${kind}`;
+    const calls = [];
+    let reject = true;
+    let fetched = 0;
+    list.entityId = id;
+    list._loading = false;
+    list.hass = {
+      locale: { language: "es" },
+      localize: () => "",
+      entities: { [id]: { platform: "better_todo" } },
+      states: { [id]: { entity_id: id, state: "0", attributes: {} } },
+      async callService(domain, service, data) {
+        calls.push([domain, service, { ...data }]);
+        if (reject) throw new Error("Error al guardar");
+      },
+    };
+    list._fetchItems = async () => { fetched++; };
+
+    const template = list.render();
+    const rendered = renderContent(template);
+    assert.ok(!rendered.split('class="board-progress"')[0].includes(label));
+    assert.match(rendered, /class="board-progress"[\s\S]*<form class="quick-entry"/);
+    const form = template.values.find((value) => value?.strings?.[0].includes('<form class="quick-entry"'));
+    assert.ok(form);
+    assert.match(renderContent(form), /type="button"[^>]+aria-haspopup="dialog"/);
+    let opened = false;
+    list[kind === "task" ? "openCreate" : "_showAdd"] = () => { opened = true; };
+    form.values[form.strings.findIndex((part) => part.endsWith("@click="))]();
+    assert.ok(opened);
+
+    const input = { value: ` ${summary} ` };
+    const event = {
+      preventDefault() {},
+      currentTarget: { elements: { namedItem: () => input } },
+    };
+    const submit = form.values[0];
+    await submit(event);
+    assert.equal(input.value, ` ${summary} `);
+    assert.match(renderContent(list.render()), /role="alert">Error al guardar/);
+    reject = false;
+    await Promise.all([submit(event), submit(event)]);
+    assert.equal(input.value, "");
+    assert.equal(fetched, 1);
+    assert.doesNotMatch(renderContent(list.render()), /Error al guardar/);
+    assert.deepEqual(calls, Array(2).fill(["todo", "add_item", { entity_id: id, item: summary }]));
+  }
+});
+
 test("shopping products include a quantity and only occupied categories are shown", async () => {
   const elements = loadPanel();
   const list = new (elements.get("better-todo-shopping-list-v174"))();
   const categoryStyles = list.constructor.styles.map((style) => style.cssText).join("\n");
-  assert.match(categoryStyles, /\.shopping-add \.quick-entry input\s*\{[^}]*block-size:\s*48px/);
-  assert.match(categoryStyles, /input\[name="quantity"\]\s*\{[^}]*flex: none; inline-size: 5rem/);
+  assert.match(categoryStyles, /\.shopping-create input\[name="quantity"\]\s*\{[^}]*max-inline-size: 6rem/);
   assert.match(categoryStyles, /container: shopping-list \/ inline-size/);
   assert.match(categoryStyles, /grid-template-columns: repeat\(var\(--shopping-column-limit, var\(--category-columns\)\), minmax\(0, 1fr\)\)/);
   const breakpoints = [...categoryStyles.matchAll(
@@ -336,7 +391,6 @@ test("shopping products include a quantity and only occupied categories are show
   const calls = [];
   list.entityId = "todo.shopping";
   list._loading = false;
-  list._adding = true;
   list._items = [
     { uid: "apple", summary: "Manzanas (2)", status: "needs_action" },
     { uid: "mystery", summary: "Producto especial", status: "needs_action" },
@@ -364,11 +418,12 @@ test("shopping products include a quantity and only occupied categories are show
   assert.match(content, /Frutas y verduras/);
   assert.match(content, /Editar categorías/);
   assert.match(content, /Otros/);
-  assert.doesNotMatch(content, /Panadería/);
+  const contents = content.split("</dialog>").at(-1);
+  assert.doesNotMatch(contents, /Panadería/);
   assert.match(content, /Manzanas <small>\(2\) kg<\/small><\/button>/);
   assert.match(content, /Producto especial <small>\(1\)<\/small><\/button>/);
-  assert.doesNotMatch(content, /Feria local/);
-  assert.match(content, /Producto[\s\S]*Cantidad/);
+  assert.doesNotMatch(contents, /Feria local/);
+  assert.match(content, /<dialog class="shopping-create"[\s\S]*Producto[\s\S]*Cantidad/);
   assert.match(content, /\.draggable=/);
 
   list._drag.start(dragEvent("bakery"), list._items[0], false);
@@ -397,10 +452,11 @@ test("shopping products include a quantity and only occupied categories are show
   await list._drag.drop(productDrop);
   assert.equal(productDrop.currentTarget.highlighted, false);
 
+  const createFields = { summary: "Manzanas", quantity: "2", unit: "kg", category: "produce", notes: " Verdes " };
   await list._addItem({
     preventDefault() {},
     currentTarget: { elements: { namedItem: (name) => ({
-      value: name === "summary" ? "Leche" : "2",
+      value: createFields[name],
     }) } },
   });
   list._editingCategories = true;
@@ -433,7 +489,8 @@ test("shopping products include a quantity and only occupied categories are show
       description: "[quantity:2] [unit:kg] [category:bakery] [category_mode:manual]",
     }],
     ["todo", "add_item", {
-      entity_id: "todo.shopping", item: "Leche", description: "[quantity:2]",
+      entity_id: "todo.shopping", item: "Manzanas",
+      description: "[quantity:2] [unit:kg] [category:produce] [category_mode:manual]\n\nVerdes",
     }],
     ["better_todo", "add_shopping_category", {
       entity_id: "todo.shopping", name: "A granel",

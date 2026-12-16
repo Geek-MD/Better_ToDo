@@ -122,7 +122,7 @@ To trace an Alexa export, enable debug logging from the Better To-do integration
 
 ## Quick tags
 
-Quick tags work in the Better ToDo add field and through Home Assistant’s `todo.add_item` action.
+Type a task or product with its quick tags in the field below the list progress, then press **Enter** to add it. Use **New task** or **Add product** beside the field to open the full form. Quick tags also work through Home Assistant’s `todo.add_item` action.
 
 | Tag | Example | Effect |
 |---|---|---|

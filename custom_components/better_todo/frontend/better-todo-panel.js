@@ -407,8 +407,8 @@
       return "listCheck";
     }
 
-    function _boardHeading(hass, entityId, hideCompleted, toggle, add, unavailable, configure, addText, extraAction) {
-      const [, , addLabel, hide, show] = _boardText(hass);
+    function _boardHeading(hass, entityId, hideCompleted, toggle, configure, extraAction) {
+      const [, , , hide, show] = _boardText(hass);
       const state = hass?.states?.[entityId];
       return html`
         <header class="board-heading">
@@ -423,14 +423,52 @@
             <button type="button" class="board-button" @click=${toggle}>
               ${_icon(hideCompleted ? "eye" : "eyeSlash")} ${hideCompleted ? show : hide}
             </button>
-            ${add ? html`
-              <button type="button" class="board-button primary" @click=${add} ?disabled=${unavailable}>
-                ${_icon("plus")} ${addText || addLabel}
-              </button>
-            ` : ""}
           </div>
         </header>
       `;
+    }
+
+    function _quickEntry(view, label, help, openDialog, unavailable) {
+      const pending = view._quickEntryPending.has(view.entityId);
+      return html`
+        <form class="quick-entry" @submit=${(event) => _submitQuickEntry(view, event)}>
+          <input name="summary" type="text" aria-label=${label} placeholder=${label}
+            aria-describedby="quick-entry-help" autocomplete="off" enterkeyhint="done"
+            required ?disabled=${unavailable} ?readonly=${pending}>
+          <button type="submit" hidden>${label}</button>
+          <button type="button" class="board-button primary" aria-haspopup="dialog"
+            @click=${openDialog} ?disabled=${unavailable || pending}>
+            ${_icon("plus")} ${label}
+          </button>
+          <small id="quick-entry-help">${help}</small>
+          ${view._quickEntryError ? html`<p role="alert">${view._quickEntryError}</p>` : ""}
+        </form>
+      `;
+    }
+
+    async function _submitQuickEntry(view, event) {
+      event.preventDefault();
+      const input = event.currentTarget.elements.namedItem("summary");
+      const summary = input.value.trim();
+      const entityId = view.entityId;
+      if (!summary || input.disabled || view._quickEntryPending.has(entityId)) return;
+      view._quickEntryPending.add(entityId);
+      view._quickEntryError = "";
+      view.requestUpdate();
+      try {
+        await view.hass.callService("todo", "add_item", { entity_id: entityId, item: summary });
+        if (entityId === view.entityId) {
+          if (input.value.trim() === summary) input.value = "";
+          await view._fetchItems();
+        }
+      } catch (error) {
+        if (entityId === view.entityId) {
+          view._quickEntryError = error?.message || view.hass.localize("ui.common.error") || "Error";
+        }
+      } finally {
+        view._quickEntryPending.delete(entityId);
+        view.requestUpdate();
+      }
     }
 
     function _boardProgress(hass, entityId, items, deadlineContext) {
@@ -642,6 +680,16 @@
       .board-heading { flex-wrap: wrap; justify-content: space-between; margin-block-end: 18px; }
       .board-heading h1 { font-size: clamp(1.8rem, 4vw, 3.2rem); line-height: 1.05; margin: 0; overflow-wrap: anywhere; }
       .board-actions { flex-wrap: wrap; }
+      .quick-entry {
+        display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 6px 8px;
+        margin-block-end: 16px;
+      }
+      .quick-entry input {
+        box-sizing: border-box; min-inline-size: 0; inline-size: 100%; min-block-size: 42px;
+        padding: 8px 12px; border: 1px solid var(--bt-border); border-radius: 10px;
+        background: var(--bt-surface); color: inherit; font: inherit;
+      }
+      .quick-entry small, .quick-entry p { grid-column: 1 / -1; color: var(--bt-muted); margin: 0; }
       .board-button {
         display: inline-flex; align-items: center; justify-content: center; gap: 8px;
         padding: 9px 13px; min-height: 42px; border: 1px solid var(--bt-accent);
@@ -1714,6 +1762,7 @@
           _users:   { state: true },
           _usersError: { state: true },
           _actionError: { state: true },
+          _quickEntryError: { state: true },
           _dragging: { state: true },
         };
       }
@@ -1732,6 +1781,7 @@
         this._actionError = "";
         this._usersSequence = 0;
         this._pendingItems = new Set();
+        this._quickEntryPending = new Set();
         this._drag = new BoardDrag(this, (uid, assignee) => this._moveTaskToColumn(uid, assignee));
         this._refreshDeadlines = () => {
           this.requestUpdate();
@@ -1811,6 +1861,8 @@
         }
         // Full reset when the displayed list changes.
         if (changedProps.has("entityId")) {
+          this.shadowRoot?.querySelector("form.quick-entry")?.reset();
+          this._quickEntryError = "";
           this._fetchSequence++;
           this._cardSequence++;
           this._card = null;
@@ -2112,9 +2164,10 @@
         return html`
           ${_boardHeading(this.hass, this.entityId, this.hideCompleted,
             () => this.dispatchEvent(new Event("toggle-completed")),
-            own ? () => this.openCreate() : null, this._unavailable,
             this.canConfigure ? () => this.dispatchEvent(new Event("configure-list")) : null)}
           ${ready ? _boardProgress(this.hass, this.entityId, this._items, deadlineContext) : ""}
+          ${own ? _quickEntry(this, _boardText(this.hass)[2], _quickTagText(this.hass).task,
+            () => this.openCreate(), this._unavailable) : ""}
           ${own
             ? (ready ? this._renderAssignmentColumns(deadlineContext)
               : html`<p role="status">${this._itemsError ? _boardText(this.hass)[9] : loading}</p>`)
@@ -2203,8 +2256,9 @@
           completionPreferences: { attribute: false },
           canConfigure: { type: Boolean },
           _actionError: { state: true },
+          _quickEntryError: { state: true },
           _itemsError: { state: true },
-          _adding: { state: true },
+          _addError: { state: true },
           _editingCategories: { state: true },
           _suggestionToDismiss: { state: true },
           _saving: { state: true },
@@ -2221,6 +2275,7 @@
         this._items    = [];
         this._loading  = true;
         this._pendingItems = new Set();
+        this._quickEntryPending = new Set();
         this._stateKey = null;
         this._fetchSequence = 0;
         this._editingUid = "";
@@ -2357,12 +2412,14 @@
           _startItemSubscription(this);
         }
         if (changedProps.has("entityId")) {
+          this.shadowRoot?.querySelector("form.quick-entry")?.reset();
+          this._quickEntryError = "";
           this._fetchSequence++;
           this._items    = [];
           this._stateKey = null;
           this._pendingItems = new Set();
           this._actionError = "";
-          this._adding = false;
+          this._closeAdd();
           this._editingCategories = false;
           this._closeSuggestionDismissal();
           this._editingUid = "";
@@ -2402,16 +2459,19 @@
         }
       }
 
-      async _showAdd() {
+      _showAdd() {
         this._editingCategories = false;
-        this._adding = true;
-        this._actionError = "";
-        await this.updateComplete;
-        this.shadowRoot.querySelector('.shopping-add input[name="summary"]')?.focus();
+        this._addError = "";
+        const dialog = this.shadowRoot.querySelector(".shopping-create");
+        dialog.querySelector("form").reset();
+        dialog.showModal();
+      }
+
+      _closeAdd() {
+        this.shadowRoot?.querySelector(".shopping-create")?.close();
       }
 
       async _showCategoryForm() {
-        this._adding = false;
         this._editingCategories = true;
         this._actionError = "";
         await this.updateComplete;
@@ -2450,25 +2510,30 @@
 
       async _addItem(event) {
         event.preventDefault();
-        const summary = event.currentTarget.elements.namedItem("summary").value.trim();
-        const quantity = event.currentTarget.elements.namedItem("quantity").value.trim();
+        const fields = event.currentTarget.elements;
+        const summary = fields.namedItem("summary").value.trim();
+        const quantity = fields.namedItem("quantity").value.trim();
+        const unit = fields.namedItem("unit")?.value;
+        const category = fields.namedItem("category")?.value;
+        const notes = fields.namedItem("notes")?.value.trim();
+        const details = _shoppingDescription({ quantity, unit, category, manual: Boolean(category) });
         if (!summary || !quantity || this._saving) return;
         const entityId = this.entityId;
         this._saving = true;
-        this._actionError = "";
+        this._addError = "";
         try {
           // The Shopping List entity assigns the category and unit on creation.
           await this.hass.callService("todo", "add_item", {
             entity_id: entityId,
             item: summary,
-            description: _shoppingDescription({ quantity }),
+            description: notes ? `${details}\n\n${notes}` : details,
           });
           if (entityId === this.entityId) {
-            this._adding = false;
+            this._closeAdd();
             await this._fetchItems();
           }
         } catch (err) {
-          if (entityId === this.entityId) this._actionError = err?.message || this.hass.localize("ui.common.error");
+          if (entityId === this.entityId) this._addError = err?.message || this.hass.localize("ui.common.error");
         } finally {
           this._saving = false;
         }
@@ -2617,6 +2682,45 @@
         `;
       }
 
+      _renderAddDialog(text, categoryLabels) {
+        const language = this.hass?.locale?.language?.split("-")[0];
+        const [automatic, notes] = ({
+          es: ["Automática", "Notas"], de: ["Automatisch", "Notizen"],
+          fr: ["Automatique", "Notes"], pt: ["Automática", "Notas"],
+        })[language] || ["Automatic", "Notes"];
+        return html`
+          <dialog class="shopping-create" aria-labelledby="shopping-create-title" @cancel=${(event) => {
+            if (this._saving) event.preventDefault();
+          }}>
+            <h2 id="shopping-create-title">${text.add}</h2>
+            <form @submit=${this._addItem}>
+              <label>${text.product}<input name="summary" required ?disabled=${this._saving}></label>
+              <small>${_quickTagText(this.hass).shopping}</small>
+              <div class="shopping-amount">
+                <label>${text.quantity}<input name="quantity" value="1" inputmode="decimal"
+                  pattern=${_shoppingQuantityPattern} required ?disabled=${this._saving}></label>
+                <label>${text.unit}<select name="unit" ?disabled=${this._saving}>
+                  <option value=""></option>
+                  ${_shoppingUnits.map((unit) => html`<option value=${unit}>${unit}</option>`)}
+                </select></label>
+              </div>
+              <label>${text.category}<select name="category" ?disabled=${this._saving}>
+                <option value="">${automatic}</option>
+                ${[...categoryLabels].map(([id, label]) => html`<option value=${id}>${label}</option>`)}
+              </select></label>
+              <label>${notes}<textarea name="notes" rows="3" ?disabled=${this._saving}></textarea></label>
+              ${this._addError ? html`<p role="alert">${this._addError}</p>` : ""}
+              <div class="dismissal-actions">
+                <button type="button" class="board-button" ?disabled=${this._saving} @click=${this._closeAdd}>
+                  ${this.hass?.localize("ui.common.cancel") || "Cancel"}
+                </button>
+                <button type="submit" class="board-button primary" ?disabled=${this._saving}>${text.add}</button>
+              </div>
+            </form>
+          </dialog>
+        `;
+      }
+
       _renderSuggestions(suggestions, disabled) {
         if (!suggestions?.length) return "";
         const [title, accept, dismiss] = _shoppingSuggestionText(this.hass);
@@ -2679,9 +2783,8 @@
         return html`
           ${_boardHeading(this.hass, this.entityId, this.hideCompleted,
             () => this.dispatchEvent(new Event("toggle-completed")),
-            () => this._showAdd(), unavailable,
             this.canConfigure ? () => this.dispatchEvent(new Event("configure-list")) : null,
-            shoppingText.add, html`
+            html`
               <button type="button" class="board-button" ?disabled=${unavailable || this._saving}
                 aria-expanded=${String(Boolean(this._editingCategories))}
                 @click=${() => {
@@ -2715,26 +2818,10 @@
               </form>
             </div>
           ` : ""}
-          ${this._adding ? html`
-            <form class="shopping-add" @submit=${this._addItem}>
-              <div class="quick-entry">
-                <input name="summary" aria-label=${shoppingText.product}
-                  placeholder=${shoppingText.product} required ?disabled=${this._saving}>
-                <small>${_quickTagText(this.hass).shopping}</small>
-              </div>
-              <input name="quantity" aria-label=${shoppingText.quantity} title=${shoppingText.quantity}
-                value="1" inputmode="decimal"
-                pattern=${_shoppingQuantityPattern} required ?disabled=${this._saving}>
-              <button type="submit" class="board-button primary" ?disabled=${this._saving}>
-                ${_icon("plus")} ${shoppingText.add}
-              </button>
-              <button type="button" class="board-button" ?disabled=${this._saving}
-                @click=${() => { this._adding = false; }}>
-                ${this.hass.localize("ui.common.cancel") || "Cancel"}
-              </button>
-            </form>
-          ` : ""}
           ${!this._loading && !this._itemsError ? _boardProgress(this.hass, this.entityId, this._items) : ""}
+          ${_quickEntry(this, shoppingText.add, _quickTagText(this.hass).shopping,
+            () => this._showAdd(), unavailable || this._saving)}
+          ${this._renderAddDialog(shoppingText, categoryLabels)}
           ${this._renderSuggestions(attributes.shopping_suggestions, unavailable || this._saving)}
           ${this._renderSuggestionDismissal()}
           ${this._loading || this._itemsError || !categories.length ? html`
@@ -2880,9 +2967,20 @@
           }
           .shopping-amount { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 8px; }
           .shopping-add { display: flex; flex-wrap: wrap; gap: 8px; margin-block-end: 12px; }
-          .quick-entry { display: flex; flex: 1 1 240px; flex-direction: column; gap: 4px; }
-          .shopping-add .quick-entry input { flex: none; box-sizing: border-box; block-size: 48px; }
-          .quick-entry small { color: var(--bt-muted); font-size: .78rem; line-height: 1.4; }
+          .shopping-create {
+            box-sizing: border-box; inline-size: min(460px, calc(100% - 32px)); padding: 20px;
+            color: var(--bt-ink); background: var(--bt-surface);
+            border: 1px solid var(--bt-border); border-radius: 16px;
+          }
+          .shopping-create::backdrop { background: #0004; }
+          .shopping-create h2, .shopping-create p { margin: 0 0 8px; }
+          .shopping-create form, .shopping-create label { display: grid; gap: 7px; }
+          .shopping-create input, .shopping-create select, .shopping-create textarea {
+            box-sizing: border-box; inline-size: 100%; min-inline-size: 0;
+            padding: 8px 12px; border: 1px solid var(--bt-border); border-radius: 10px;
+            background: var(--bt-surface); color: inherit; font: inherit;
+          }
+          .shopping-create input[name="quantity"] { max-inline-size: 6rem; }
           .shopping-category-editor {
             padding: 12px; margin-block-end: 12px; border-radius: 12px; background: var(--bt-neutral);
           }
@@ -2891,10 +2989,6 @@
             flex: 1 1 140px; min-width: 0; border: 1px solid var(--bt-border);
             border-radius: 10px; background: var(--bt-surface); color: inherit;
             padding: 8px 12px; font: inherit;
-          }
-          .shopping-add input[name="quantity"] {
-            flex: none; inline-size: 5rem; max-inline-size: 100%; block-size: 48px;
-            align-self: flex-start; box-sizing: border-box;
           }
           @media (max-width: 520px) {
             .shopping-edit { grid-template-columns: 1fr; }
