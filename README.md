@@ -60,7 +60,7 @@ Use **New list** in the panel when you want another task list. Each list is save
 
 ### 3. Try adding something
 
-Add **Milk #2** to Shopping and `Take out the bins **tuesday` to your task list. Better ToDo stores the quantity and recurrence, and the titles stay clean. You can also set those values from the item editor.
+Add **Olives 250 g** to Shopping and `Take out the bins every Tuesday` to your task list. Better ToDo understands the amount and recurrence, stores the structured values, and keeps the titles clean. You can also set those values from the item editor.
 
 The panel uses Home Assistant’s language and works in English, Spanish, Portuguese, French, and German. Use **Settings → Appearance** to choose a palette. Better ToDo saves the palette, list visibility, and completed-item preferences in Home Assistant so they follow your account across devices. To bring over browser preferences from a previous version, open Better ToDo in the browser where you set them.
 
@@ -124,6 +124,16 @@ To trace an Alexa export, enable debug logging from the Better To-do integration
 
 Type a task or product with its quick tags in the field below the list progress, then press **Enter** to add it. Use **New task** or **Add product** beside the field to open the full form. Quick tags also work through Home Assistant’s `todo.add_item` action.
 
+You can also write common dates, schedules, quantities, and units naturally. For example:
+
+- `Buy bread tomorrow` or `Call Ana today at 21:00` sets a one-time deadline.
+- `Team meeting every Monday at 12:00` creates a weekly recurrence.
+- `Go to the gym Monday Wednesday and Friday` creates a three-day weekly recurrence.
+- `Close accounts the first Friday of every month` creates an ordinal monthly recurrence.
+- `Olives 250 g` stores the product as **Olives**, quantity **250**, and unit **g**.
+
+Spanish equivalents such as `mañana`, `hoy a las 21:00`, `todos los lunes`, `lunes miércoles y viernes`, and `el primer viernes de cada mes` are supported. New task and product names automatically start with an uppercase letter.
+
 Hover over the **?** icon for examples. You can also tap it or activate it with the keyboard.
 
 | Tag | Example | Effect |
@@ -138,7 +148,7 @@ Hover over the **?** icon for examples. You can also tap it or activate it with 
 
 Use quotes or underscores for multiword assignees and locations. If a partial name matches several people, enter the full name or username.
 
-English and Spanish weekday and interval names are supported. One-time deadlines can use values such as `*mañana`, `*tonight`, `*5days`, `*21/12/26`, or `*20:30`. Use values such as `**tuesday`, `**20:30`, or `**2weeks` for recurrence. Combine date and time when needed, as in `Sacar basura **martes *21:00`. Put notes after the other tags.
+English and Spanish weekday and interval names are supported. One-time deadlines can use values such as `*mañana`, `*tonight`, `*5days`, `*21/12/26`, or `*20:30`. Use values such as `**tuesday`, `**20:30`, or `**2weeks` for recurrence. Combine date and time when needed, as in `Sacar basura **martes *21:00`. Explicit tags take precedence over natural phrases. Put notes after the other tags.
 
 ## Automation reference
 

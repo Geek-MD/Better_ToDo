@@ -150,6 +150,7 @@ class _QuickTags:
 
     summary: str
     quantity: str | None = None
+    unit: str | None = None
     priority: int | None = None
     assignee: str | None = None
     location: str | None = None
@@ -162,6 +163,208 @@ def _quick_value(value: str) -> str:
     """Normalize a human quick-tag value for accent-insensitive matching."""
     decomposed = unicodedata.normalize("NFKD", value.casefold())
     return "".join(char for char in decomposed if not unicodedata.combining(char))
+
+
+def _uppercase_first_letter(value: str) -> str:
+    """Uppercase the first letter without changing the rest of the text."""
+    for index, char in enumerate(value):
+        if char.isalpha():
+            return f"{value[:index]}{char.upper()}{value[index + 1:]}"
+    return value
+
+
+_QUICK_SHOPPING_UNITS = {
+    "u": "u",
+    "g": "g",
+    "kg": "kg",
+    "ml": "mL",
+    "l": "L",
+    "oz": "oz",
+    "lb": "lb",
+    "cm": "cm",
+    "m": "m",
+}
+_QUICK_SHOPPING_AMOUNT_RE = re.compile(
+    rf"(?P<name>.+?)\s+(?P<quantity>{_QUICK_NUMBER_RE.pattern})\s*"
+    rf"(?P<unit>{'|'.join(_QUICK_SHOPPING_UNITS)})$",
+    re.IGNORECASE,
+)
+_NATURAL_DUE_RE = re.compile(
+    r"(?P<summary>.+?)\s+"
+    r"(?:(?:(?:el|on)\s+)?(?P<day>hoy|mañana|today|tomorrow|"
+    r"lunes|monday|martes|tuesday|miércoles|miercoles|wednesday|"
+    r"jueves|thursday|viernes|friday|sábado|sabado|saturday|"
+    r"domingo|sunday)(?:\s+(?:a\s+las?|at)\s+(?P<day_time>"
+    r"(?:[01]?\d|2[0-3]):[0-5]\d))?|"
+    r"(?P<tonight>esta\s+noche|tonight)|"
+    r"(?:a\s+las?|at)\s+(?P<time>(?:[01]?\d|2[0-3]):[0-5]\d)|"
+    r"(?:el\s+|on\s+)?(?P<date>\d{1,2}/\d{1,2}/(?:\d{2}|\d{4}))|"
+    r"(?:en\s+|in\s+)(?P<count>\d+)\s*(?P<interval>"
+    r"días?|dias?|days?|semanas?|weeks?))$",
+    re.IGNORECASE,
+)
+_NATURAL_WEEKDAY_PATTERN = (
+    r"lunes|monday|mondays|martes|tuesday|tuesdays|"
+    r"miércoles|miercoles|wednesday|wednesdays|jueves|thursday|thursdays|"
+    r"viernes|friday|fridays|sábados?|sabados?|saturdays?|domingos?|sundays?"
+)
+_NATURAL_WEEKDAY_SEPARATOR = r"(?:\s*,\s*|\s+(?:y|e|and)\s+|\s+)"
+_NATURAL_WEEKDAY_LIST = (
+    rf"(?:{_NATURAL_WEEKDAY_PATTERN})"
+    rf"(?:{_NATURAL_WEEKDAY_SEPARATOR}(?:{_NATURAL_WEEKDAY_PATTERN}))*"
+)
+_NATURAL_WEEKLY_RE = re.compile(
+    rf"(?P<summary>.+?)\s+(?:todos\s+los|cada|every)\s+"
+    rf"(?P<days>{_NATURAL_WEEKDAY_LIST})"
+    r"(?:\s+(?:a\s+las?|at)\s+(?P<time>(?:[01]?\d|2[0-3]):[0-5]\d))?$",
+    re.IGNORECASE,
+)
+_NATURAL_MULTI_WEEKDAY_RE = re.compile(
+    rf"(?P<summary>.+?)\s+(?P<days>(?:{_NATURAL_WEEKDAY_PATTERN})"
+    rf"{_NATURAL_WEEKDAY_SEPARATOR}(?:{_NATURAL_WEEKDAY_PATTERN})"
+    rf"(?:{_NATURAL_WEEKDAY_SEPARATOR}(?:{_NATURAL_WEEKDAY_PATTERN}))*)"
+    r"(?:\s+(?:a\s+las?|at)\s+(?P<time>(?:[01]?\d|2[0-3]):[0-5]\d))?$",
+    re.IGNORECASE,
+)
+_NATURAL_ORDINAL_RE = re.compile(
+    rf"(?P<summary>.+?)\s+(?:(?:el|the)\s+)?"
+    r"(?P<ordinal>primer|primero|segundo|tercer|tercero|cuarto|último|ultimo|"
+    r"first|second|third|fourth|last)\s+"
+    rf"(?P<day>{_NATURAL_WEEKDAY_PATTERN})\s+(?:de\s+cada|of\s+every)\s+"
+    r"(?P<period>semana|mes|week|month)"
+    r"(?:\s+(?:a\s+las?|at)\s+(?P<time>(?:[01]?\d|2[0-3]):[0-5]\d))?$",
+    re.IGNORECASE,
+)
+
+
+def _natural_weekday_code(value: str) -> str | None:
+    """Return an iCalendar weekday code for a natural weekday token."""
+    normalized = _quick_value(value)
+    aliases = {
+        "mondays": "monday", "tuesdays": "tuesday", "wednesdays": "wednesday",
+        "thursdays": "thursday", "fridays": "friday", "saturdays": "saturday",
+        "sundays": "sunday", "sabados": "sabado", "domingos": "domingo",
+    }
+    normalized = aliases.get(normalized, normalized)
+    weekday = _WEEKDAYS.get(normalized)
+    return weekday[1] if weekday else None
+
+
+def _natural_recurrence_due(
+    now: datetime.datetime,
+    weekday_codes: list[str],
+    time_value: str | None,
+    ordinal: int | None = None,
+) -> datetime.date | datetime.datetime:
+    """Find the first future occurrence for a natural recurrence."""
+    target_time = None
+    if time_value:
+        hour, minute = (int(part) for part in time_value.split(":"))
+        target_time = datetime.time(hour, minute)
+    codes_by_weekday = {code: weekday for weekday, code in _WEEKDAYS.values()}
+    target_weekdays = {codes_by_weekday[code] for code in weekday_codes}
+    for offset in range(367):
+        candidate = now.date() + datetime.timedelta(days=offset)
+        if candidate.weekday() not in target_weekdays:
+            continue
+        if ordinal is not None:
+            if ordinal > 0 and (candidate.day - 1) // 7 + 1 != ordinal:
+                continue
+            if ordinal < 0 and (candidate + datetime.timedelta(days=7)).month == candidate.month:
+                continue
+        if target_time is None:
+            if offset:
+                return candidate
+            continue
+        result = datetime.datetime.combine(candidate, target_time, tzinfo=now.tzinfo)
+        if result > now:
+            return result
+    raise ValueError("Could not resolve the next natural recurrence")
+
+
+def _extract_natural_recurrence(
+    value: str, now: datetime.datetime
+) -> tuple[str, str, datetime.date | datetime.datetime] | None:
+    """Extract common weekly or ordinal recurrence phrases from a task name."""
+    if ordinal_match := _NATURAL_ORDINAL_RE.fullmatch(value):
+        code = _natural_weekday_code(ordinal_match.group("day"))
+        if code is None:
+            return None
+        period = _quick_value(ordinal_match.group("period"))
+        if period in {"semana", "week"}:
+            rrule = f"FREQ=WEEKLY;BYDAY={code}"
+            ordinal = None
+        else:
+            ordinal_values = {
+                "primer": 1, "primero": 1, "segundo": 2,
+                "tercer": 3, "tercero": 3, "cuarto": 4, "ultimo": -1,
+                "first": 1, "second": 2, "third": 3, "fourth": 4, "last": -1,
+            }
+            ordinal = ordinal_values[_quick_value(ordinal_match.group("ordinal"))]
+            rrule = f"FREQ=MONTHLY;BYDAY={ordinal}{code}"
+        due = _natural_recurrence_due(
+            now, [code], ordinal_match.group("time"), ordinal
+        )
+        return ordinal_match.group("summary").rstrip(), rrule, due
+
+    match = (
+        _NATURAL_WEEKLY_RE.fullmatch(value)
+        or _NATURAL_MULTI_WEEKDAY_RE.fullmatch(value)
+    )
+    if not match:
+        return None
+    codes = [
+        code for token in re.findall(_NATURAL_WEEKDAY_PATTERN, match.group("days"), re.IGNORECASE)
+        if (code := _natural_weekday_code(token)) is not None
+    ]
+    codes = list(dict.fromkeys(codes))
+    if not codes:
+        return None
+    rrule = f"FREQ=WEEKLY;BYDAY={','.join(codes)}"
+    due = _natural_recurrence_due(now, codes, match.group("time"))
+    return match.group("summary").rstrip(), rrule, due
+
+
+def _extract_natural_due(
+    value: str, now: datetime.datetime
+) -> tuple[str, datetime.date | datetime.datetime] | None:
+    """Extract an untagged deadline phrase at the end of a task name."""
+    match = _NATURAL_DUE_RE.fullmatch(value)
+    if not match:
+        return None
+    summary = match.group("summary").rstrip()
+    if day := match.group("day"):
+        normalized_day = _quick_value(day)
+        if normalized_day in {"hoy", "today"}:
+            due: datetime.date | datetime.datetime = now.date()
+        else:
+            due = _quick_due(day, now)  # type: ignore[assignment]
+        if due is None:
+            return None
+        if time_value := match.group("day_time"):
+            hour, minute = (int(part) for part in time_value.split(":"))
+            due_date = due.date() if isinstance(due, datetime.datetime) else due
+            due = datetime.datetime.combine(
+                due_date, datetime.time(hour, minute), tzinfo=now.tzinfo
+            )
+    elif match.group("tonight"):
+        due = now.replace(hour=20, minute=0, second=0, microsecond=0)
+    elif time_value := match.group("time"):
+        parsed_time = _quick_due(time_value, now)
+        if parsed_time is None:
+            return None
+        due = parsed_time
+    elif date_value := match.group("date"):
+        parsed_date = _quick_due(date_value, now)
+        if parsed_date is None:
+            return None
+        due = parsed_date
+    else:
+        count = int(match.group("count"))
+        interval = _quick_value(match.group("interval"))
+        days = count * (7 if interval.startswith(("semana", "week")) else 1)
+        due = now.date() + datetime.timedelta(days=days)
+    return summary, due
 
 
 def _quick_due(value: str, now: datetime.datetime) -> datetime.date | datetime.datetime | None:
@@ -295,7 +498,17 @@ def _parse_quick_tags(summary: str, *, shopping: bool, now: datetime.datetime) -
     cleaned = summary
     for start, end in reversed(spans):
         cleaned = cleaned[:start] + cleaned[end:]
-    values["summary"] = " ".join(cleaned.split())
+    cleaned = " ".join(cleaned.split())
+    if shopping and (amount := _QUICK_SHOPPING_AMOUNT_RE.fullmatch(cleaned)):
+        cleaned = amount.group("name").rstrip()
+        values.setdefault("quantity", amount.group("quantity").replace(",", "."))
+        values["unit"] = _QUICK_SHOPPING_UNITS[amount.group("unit").casefold()]
+    elif not shopping and "due" not in values:
+        if natural_recurrence := _extract_natural_recurrence(cleaned, now):
+            cleaned, values["rrule"], values["due"] = natural_recurrence
+        elif natural_due := _extract_natural_due(cleaned, now):
+            cleaned, values["due"] = natural_due
+    values["summary"] = _uppercase_first_letter(cleaned)
     return _QuickTags(**values)
 
 def _append_quick_note(description: str | None, note: str | None) -> str | None:
@@ -1833,6 +2046,7 @@ class ShoppingListTodoListEntity(BetterTodoListEntity):
             summary = match[1]
             quantity = quantity or match[2]
         quantity = quick.quantity or quantity
+        unit = quick.unit or unit
         if suggest_unit:
             unit = unit or _shopping_unit_for_product(summary)
         category_mode = _description_tag(item.description, DESC_TAG_CATEGORY_MODE)

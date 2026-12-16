@@ -252,6 +252,13 @@ def test_quick_tags_support_quantity_dates_and_intervals() -> None:
     assert product.summary == "Bebida"
     assert product.quantity == "2"
 
+    natural_amount = _parse_quick_tags(
+        "aceitunas 250 g", shopping=True, now=now
+    )
+    assert natural_amount.summary == "Aceitunas"
+    assert natural_amount.quantity == "250"
+    assert natural_amount.unit == "g"
+
     exact = _parse_quick_tags("Regalo *21/12/26", shopping=False, now=now)
     assert exact.due == datetime.date(2026, 12, 21)
 
@@ -261,6 +268,87 @@ def test_quick_tags_support_quantity_dates_and_intervals() -> None:
 
     next_time = _parse_quick_tags("Preparar café *20:30", shopping=False, now=now)
     assert next_time.due == datetime.datetime(2026, 12, 7, 20, 30, tzinfo=datetime.UTC)
+
+
+@pytest.mark.parametrize(
+    ("text", "summary", "due"),
+    [
+        ("comprar pan mañana", "Comprar pan", datetime.date(2026, 12, 7)),
+        (
+            "llamar a Ana hoy a las 21:00",
+            "Llamar a Ana",
+            datetime.datetime(2026, 12, 6, 21, tzinfo=datetime.UTC),
+        ),
+        (
+            "enviar informe mañana a las 09:30",
+            "Enviar informe",
+            datetime.datetime(2026, 12, 7, 9, 30, tzinfo=datetime.UTC),
+        ),
+        ("reunión el martes", "Reunión", datetime.date(2026, 12, 8)),
+        ("tomar medicina en 2 días", "Tomar medicina", datetime.date(2026, 12, 8)),
+    ],
+)
+def test_natural_language_deadlines(
+    text: str, summary: str, due: datetime.date | datetime.datetime
+) -> None:
+    """Common deadline phrases work without requiring a quick-tag prefix."""
+    now = datetime.datetime(2026, 12, 6, 22, tzinfo=datetime.UTC)
+
+    parsed = _parse_quick_tags(text, shopping=False, now=now)
+
+    assert parsed.summary == summary
+    assert parsed.due == due
+
+
+@pytest.mark.parametrize(
+    ("text", "summary", "rrule", "due"),
+    [
+        (
+            "reunión de equipo todos los lunes a las 12:00",
+            "Reunión de equipo",
+            "FREQ=WEEKLY;BYDAY=MO",
+            datetime.datetime(2026, 12, 7, 12, tzinfo=datetime.UTC),
+        ),
+        (
+            "ir al gimnasio lunes miércoles y viernes",
+            "Ir al gimnasio",
+            "FREQ=WEEKLY;BYDAY=MO,WE,FR",
+            datetime.date(2026, 12, 7),
+        ),
+        (
+            "publicar informe el primer viernes de cada semana",
+            "Publicar informe",
+            "FREQ=WEEKLY;BYDAY=FR",
+            datetime.date(2026, 12, 11),
+        ),
+        (
+            "cerrar cuentas el primer viernes de cada mes",
+            "Cerrar cuentas",
+            "FREQ=MONTHLY;BYDAY=1FR",
+            datetime.date(2027, 1, 1),
+        ),
+        (
+            "close accounts the first Friday of every month",
+            "Close accounts",
+            "FREQ=MONTHLY;BYDAY=1FR",
+            datetime.date(2027, 1, 1),
+        ),
+    ],
+)
+def test_natural_language_recurrence(
+    text: str,
+    summary: str,
+    rrule: str,
+    due: datetime.date | datetime.datetime,
+) -> None:
+    """Weekly and ordinal recurrence phrases become RRULE metadata."""
+    now = datetime.datetime(2026, 12, 6, 22, tzinfo=datetime.UTC)
+
+    parsed = _parse_quick_tags(text, shopping=False, now=now)
+
+    assert parsed.summary == summary
+    assert parsed.rrule == rrule
+    assert parsed.due == due
 
 
 # ---------------------------------------------------------------------------
@@ -289,6 +377,15 @@ async def test_create_todo_item(tmp_path: Path, mock_hass) -> None:
     await entity.async_update()
     summaries = [t.summary for t in (entity._attr_todo_items or [])]
     assert "Walk the dog" in summaries
+
+
+@pytest.mark.asyncio
+async def test_created_task_uppercases_its_first_letter(tmp_path: Path, mock_hass) -> None:
+    """New task names start with an uppercase letter, including after punctuation."""
+    entity = _make_entity(tmp_path, mock_hass)
+    await entity.async_create_todo_item(TodoItem(summary="¿comprar pan?"))
+
+    assert entity._calendar.todos[0].summary == "¿Comprar pan?"
 
 
 @pytest.mark.asyncio
@@ -366,6 +463,24 @@ async def test_create_shopping_item_expands_quantity_tag(tmp_path, mock_hass):
     assert stored.summary == "Bebida"
     assert entity.extra_state_attributes["task_details"][stored.uid]["quantity_value"] == "2"
     assert entity.extra_state_attributes["task_details"][entity._calendar.todos[0].uid]["notes"] == "Sin azúcar"
+
+
+@pytest.mark.asyncio
+async def test_create_shopping_item_parses_natural_quantity_and_unit(tmp_path, mock_hass):
+    """A trailing amount is removed from the product name and stored as metadata."""
+    entity = _make_shopping_entity(tmp_path, mock_hass)
+    await entity.async_create_todo_item(TodoItem(summary="aceitunas 250 g"))
+
+    stored = entity._calendar.todos[0]
+    assert stored.summary == "Aceitunas"
+    assert entity._attr_todo_items[0].summary == "Aceitunas (250)"
+    assert entity.extra_state_attributes["task_details"][stored.uid] == {
+        "summary": "Aceitunas",
+        "quantity": "250 g",
+        "quantity_value": "250",
+        "unit": "g",
+        "category": "canned_jarred",
+    }
 
 
 @pytest.mark.asyncio
