@@ -96,8 +96,8 @@ def test_creation_forms_explain_quick_tags() -> None:
     """Task and shopping creation forms include contextual quick-tag help."""
     source = PANEL_SOURCE.read_text(encoding="utf-8")
 
-    assert "${_quickTagText(this.hass).task}" in source
-    assert "${_quickTagText(this.hass).shopping}" in source
+    assert '_quickTagHelp(this.hass, "task-create-help", _quickTagText(this.hass).task)' in source
+    assert '_quickTagHelp(this.hass, "shopping-create-help", _quickTagText(this.hass).shopping)' in source
     assert "+Edison responsable" in source
     assert "@Oficina ubicación · // nota" in source
     assert "Añade #2 para la cantidad" in source

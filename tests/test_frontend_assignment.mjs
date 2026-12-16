@@ -354,6 +354,30 @@ test("quick entry submits tags from below progress and keeps the text on failure
     const form = template.values.find((value) => value?.strings?.[0].includes('<form class="quick-entry"'));
     assert.ok(form);
     assert.match(renderContent(form), /type="button"[^>]+aria-haspopup="dialog"/);
+    const help = form.values.find((value) => value?.strings?.[0].includes('class="quick-tag-help"'));
+    assert.match(renderContent(help), /aria-label=Ayuda de tags rápidos\s+aria-controls=quick-entry-help aria-expanded="false"/);
+    assert.match(renderContent(help), kind === "task" ? /hidden>!2 prioridad/ : /hidden>Añade #2 para la cantidad/);
+    const handler = (name) => help.values[help.strings.findIndex((part) => part.endsWith(`@${name}=`))];
+    const popup = { hidden: true };
+    const helpButton = {
+      nextElementSibling: popup,
+      setAttribute(name, value) { this[name] = value; },
+    };
+    const hover = { currentTarget: { firstElementChild: helpButton }, pointerType: "mouse" };
+    handler("pointerenter")(hover);
+    assert.equal(popup.hidden, false);
+    assert.equal(helpButton["aria-expanded"], "true");
+    handler("pointerleave")(hover);
+    assert.equal(popup.hidden, true);
+    handler("pointerenter")({ ...hover, pointerType: "touch" });
+    assert.equal(popup.hidden, true);
+    handler("click")({ currentTarget: helpButton });
+    assert.equal(popup.hidden, false);
+    handler("keydown")({
+      currentTarget: helpButton, key: "Escape", preventDefault() {}, stopPropagation() {},
+    });
+    assert.equal(popup.hidden, true);
+    assert.equal(helpButton["aria-expanded"], "false");
     let opened = false;
     list[kind === "task" ? "openCreate" : "_showAdd"] = () => { opened = true; };
     form.values[form.strings.findIndex((part) => part.endsWith("@click="))]();

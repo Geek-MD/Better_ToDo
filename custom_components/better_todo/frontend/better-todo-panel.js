@@ -433,14 +433,14 @@
       return html`
         <form class="quick-entry" @submit=${(event) => _submitQuickEntry(view, event)}>
           <input name="summary" type="text" aria-label=${label} placeholder=${label}
-            aria-describedby="quick-entry-help" autocomplete="off" enterkeyhint="done"
+            autocomplete="off" enterkeyhint="done"
             required ?disabled=${unavailable} ?readonly=${pending}>
+          ${_quickTagHelp(view.hass, "quick-entry-help", help)}
           <button type="submit" hidden>${label}</button>
           <button type="button" class="board-button primary" aria-haspopup="dialog"
             @click=${openDialog} ?disabled=${unavailable || pending}>
             ${_icon("plus")} ${label}
           </button>
-          <small id="quick-entry-help">${help}</small>
           ${view._quickEntryError ? html`<p role="alert">${view._quickEntryError}</p>` : ""}
         </form>
       `;
@@ -681,7 +681,8 @@
       .board-heading h1 { font-size: clamp(1.8rem, 4vw, 3.2rem); line-height: 1.05; margin: 0; overflow-wrap: anywhere; }
       .board-actions { flex-wrap: wrap; }
       .quick-entry {
-        display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 6px 8px;
+        position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto auto;
+        align-items: start; gap: 6px 8px;
         margin-block-end: 16px;
       }
       .quick-entry input {
@@ -689,7 +690,7 @@
         padding: 8px 12px; border: 1px solid var(--bt-border); border-radius: 10px;
         background: var(--bt-surface); color: inherit; font: inherit;
       }
-      .quick-entry small, .quick-entry p { grid-column: 1 / -1; color: var(--bt-muted); margin: 0; }
+      .quick-entry p { grid-column: 1 / -1; color: var(--bt-muted); margin: 0; }
       .board-button {
         display: inline-flex; align-items: center; justify-content: center; gap: 8px;
         padding: 9px 13px; min-height: 42px; border: 1px solid var(--bt-accent);
@@ -909,26 +910,31 @@
       _assignmentLabels[hass?.locale?.language?.split("-")[0]] || _assignmentLabels.en;
     const _quickTagLabels = {
       en: {
+        help: "Quick tag help",
         task: "!2 priority · +Ana assignee · *tomorrow due · **tuesday repeat · @Office location · // note",
         shopping: "Add #2 for quantity or // followed by a note",
         priority: "Priority", noPriority: "No priority", highest: "highest", lowest: "lowest",
       },
       es: {
+        help: "Ayuda de tags rápidos",
         task: "!2 prioridad · +Edison responsable · *mañana vencimiento · **martes repetición · @Oficina ubicación · // nota",
         shopping: "Añade #2 para la cantidad o // seguido de una nota",
         priority: "Prioridad", noPriority: "Sin prioridad", highest: "máxima", lowest: "mínima",
       },
       de: {
+        help: "Hilfe zu Schnell-Tags",
         task: "!2 Priorität · +Ana Zuweisung · *tomorrow fällig · **tuesday Wiederholung · @Büro Ort · // Notiz",
         shopping: "#2 legt die Menge fest. // leitet eine Notiz ein.",
         priority: "Priorität", noPriority: "Keine Priorität", highest: "höchste", lowest: "niedrigste",
       },
       fr: {
+        help: "Aide sur les tags rapides",
         task: "!2 priorité · +Ana responsable · *tomorrow échéance · **tuesday répétition · @Bureau lieu · // note",
         shopping: "Ajoutez #2 pour la quantité ou // suivi d’une note",
         priority: "Priorité", noPriority: "Sans priorité", highest: "maximale", lowest: "minimale",
       },
       pt: {
+        help: "Ajuda de tags rápidas",
         task: "!2 prioridade · +Ana responsável · *tomorrow prazo · **tuesday repetição · @Escritório local · // nota",
         shopping: "Adicione #2 para a quantidade ou // seguido de uma nota",
         priority: "Prioridade", noPriority: "Sem prioridade", highest: "máxima", lowest: "mínima",
@@ -936,6 +942,61 @@
     };
     const _quickTagText = (hass) =>
       _quickTagLabels[hass?.locale?.language?.split("-")[0]] || _quickTagLabels.en;
+
+    function _setQuickTagHelp(button, open) {
+      button.setAttribute("aria-expanded", String(open));
+      button.nextElementSibling.hidden = !open;
+    }
+
+    function _quickTagHelp(hass, id, text) {
+      return html`
+        <span class="quick-tag-help"
+          @pointerenter=${({ currentTarget, pointerType }) => {
+            if (pointerType === "mouse") _setQuickTagHelp(currentTarget.firstElementChild, true);
+          }}
+          @pointerleave=${({ currentTarget, pointerType }) => {
+            if (pointerType === "mouse") _setQuickTagHelp(currentTarget.firstElementChild, false);
+          }}>
+          <button type="button" aria-label=${_quickTagText(hass).help}
+            aria-controls=${id} aria-expanded="false"
+            @click=${({ currentTarget }) => _setQuickTagHelp(currentTarget, currentTarget.nextElementSibling.hidden)}
+            @blur=${({ currentTarget }) => _setQuickTagHelp(currentTarget, false)}
+            @keydown=${(event) => {
+              const button = event.currentTarget;
+              if (event.key !== "Escape" || button.nextElementSibling.hidden) return;
+              event.preventDefault();
+              event.stopPropagation();
+              _setQuickTagHelp(button, false);
+            }}><span aria-hidden="true">?</span></button>
+          <span class="quick-tag-help-text" id=${id} hidden>${text}</span>
+        </span>
+      `;
+    }
+
+    const _quickTagHelpStyles = css`
+      .quick-tag-field {
+        position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto;
+        align-items: end; gap: 8px;
+      }
+      .quick-tag-help > button {
+        display: grid; place-items: center; inline-size: 36px; block-size: 42px; padding: 0;
+        border: 1px solid var(--bt-border, var(--divider-color)); border-radius: 10px;
+        background: var(--bt-surface, var(--card-background-color)); color: inherit; cursor: pointer;
+      }
+      .quick-tag-help > button span {
+        display: grid; place-items: center; box-sizing: border-box;
+        inline-size: 18px; block-size: 18px; border: 1px solid currentColor; border-radius: 50%;
+        font-size: .75rem; font-weight: 650; line-height: 1;
+      }
+      .quick-tag-help-text {
+        position: absolute; z-index: 2; inset-block-start: 100%; inset-inline-end: 0;
+        box-sizing: border-box; inline-size: min(24rem, 100%); padding: 10px 12px;
+        border: 1px solid var(--bt-border, var(--divider-color)); border-radius: 10px;
+        background: var(--bt-surface, var(--card-background-color)); color: inherit;
+        box-shadow: 0 4px 16px #0003; font-size: .85rem; line-height: 1.5; overflow-wrap: anywhere;
+      }
+      .quick-entry .quick-tag-help-text { inset-block-start: 42px; }
+    `;
 
     class BetterTodoTaskDialog extends LitElement {
       static get properties() {
@@ -1252,16 +1313,18 @@
                     ${L("ui.components.todo-list-item.summary", "Task name")}
                     <span class="req">*</span>
                   </label>
-                  <input
-                    id="better-todo-task-name"
-                    class="inp"
-                    type="text"
-                    .value=${this._summary}
-                    @input=${(e) => { this._summary = e.target.value; }}
-                    ?disabled=${this._saving}
-                    autocomplete="off"
-                  />
-                  ${isCreate ? html`<small class="quick-help">${_quickTagText(this.hass).task}</small>` : ""}
+                  <div class=${isCreate ? "quick-tag-field" : ""}>
+                    <input
+                      id="better-todo-task-name"
+                      class="inp"
+                      type="text"
+                      .value=${this._summary}
+                      @input=${(e) => { this._summary = e.target.value; }}
+                      ?disabled=${this._saving}
+                      autocomplete="off"
+                    />
+                    ${isCreate ? _quickTagHelp(this.hass, "task-create-help", _quickTagText(this.hass).task) : ""}
+                  </div>
                 </div>
 
                 ${this.supportsAssignment ? html`
@@ -1539,7 +1602,7 @@
       }
 
       static get styles() {
-        return [css`
+        return [_quickTagHelpStyles, css`
           :host { display: contents; }
 
           .overlay {
@@ -1632,12 +1695,6 @@
           .inp:focus { border-color: var(--bt-editor-accent, var(--primary-color)); }
 
           .inp:disabled { opacity: 0.55; }
-
-          .quick-help {
-            color: var(--bt-editor-muted, var(--secondary-text-color));
-            font-size: 0.78rem;
-            line-height: 1.4;
-          }
 
           .textarea {
             resize: vertical;
@@ -2185,7 +2242,7 @@
       }
 
       static get styles() {
-        return [_boardStyles, css`
+        return [_boardStyles, _quickTagHelpStyles, css`
           .assignment-columns {
             display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
             align-items: start; gap: 12px;
@@ -2694,8 +2751,10 @@
           }}>
             <h2 id="shopping-create-title">${text.add}</h2>
             <form @submit=${this._addItem}>
-              <label>${text.product}<input name="summary" required ?disabled=${this._saving}></label>
-              <small>${_quickTagText(this.hass).shopping}</small>
+              <div class="quick-tag-field">
+                <label>${text.product}<input name="summary" required ?disabled=${this._saving}></label>
+                ${_quickTagHelp(this.hass, "shopping-create-help", _quickTagText(this.hass).shopping)}
+              </div>
               <div class="shopping-amount">
                 <label>${text.quantity}<input name="quantity" value="1" inputmode="decimal"
                   pattern=${_shoppingQuantityPattern} required ?disabled=${this._saving}></label>
@@ -2910,7 +2969,7 @@
       }
 
       static get styles() {
-        return [_boardStyles, css`
+        return [_boardStyles, _quickTagHelpStyles, css`
           :host { container: shopping-list / inline-size; }
           .shopping-categories {
             --category-columns: 1;
