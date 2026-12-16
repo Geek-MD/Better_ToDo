@@ -29,7 +29,7 @@
   function _definePanel() {
     // Keep this release's tags separate from older bundles already registered
     // by Home Assistant in the same browser tab.
-    if (customElements.get("better-todo-panel-v174")) return;
+    if (customElements.get("better-todo-panel-v175")) return;
 
     const LitElement = _getLitElementBase();
     if (!LitElement) return;
@@ -911,14 +911,14 @@
     const _quickTagLabels = {
       en: {
         help: "Quick tag help",
-        task: "!2 priority · +Ana assignee · *tomorrow due · **tuesday repeat · @Office location · // note",
-        shopping: "Add #2 for quantity or // followed by a note",
+        task: "Natural: tomorrow at 21:00 · every Monday · Monday Wednesday and Friday. Tags: !2 priority · +Ana assignee · *tomorrow due · **tuesday repeat · @Office location · // note",
+        shopping: "Natural: olives 250 g. Tags: #2 quantity · // note",
         priority: "Priority", noPriority: "No priority", highest: "highest", lowest: "lowest",
       },
       es: {
         help: "Ayuda de tags rápidos",
-        task: "!2 prioridad · +Edison responsable · *mañana vencimiento · **martes repetición · @Oficina ubicación · // nota",
-        shopping: "Añade #2 para la cantidad o // seguido de una nota",
+        task: "Natural: mañana a las 21:00 · todos los lunes · lunes miércoles y viernes. Tags: !2 prioridad · +Edison responsable · *mañana vencimiento · **martes repetición · @Oficina ubicación · // nota",
+        shopping: "Natural: aceitunas 250 g. Añade #2 para la cantidad o // seguido de una nota",
         priority: "Prioridad", noPriority: "Sin prioridad", highest: "máxima", lowest: "mínima",
       },
       de: {
@@ -1797,7 +1797,7 @@
       }
     }
 
-    customElements.define("better-todo-task-dialog-v174", BetterTodoTaskDialog);
+    customElements.define("better-todo-task-dialog-v175", BetterTodoTaskDialog);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoTaskList
@@ -1994,7 +1994,7 @@
       }
 
       _dialog() {
-        return this.shadowRoot?.querySelector("better-todo-task-dialog-v174");
+        return this.shadowRoot?.querySelector("better-todo-task-dialog-v175");
       }
 
       _openCreate() {
@@ -2230,14 +2230,14 @@
               : html`<p role="status">${this._itemsError ? _boardText(this.hass)[9] : loading}</p>`)
             : (this._card || html`<p role="status">${loading}</p>`)}
           ${this._actionError ? html`<p role="alert">${this._actionError}</p>` : ""}
-          <better-todo-task-dialog-v174
+          <better-todo-task-dialog-v175
             .hass=${this.hass}
             .entityId=${this.entityId}
             .supportsAssignment=${own}
             .users=${this._users}
             .usersError=${this._usersError}
             @item-saved=${() => this._fetchItems()}
-          ></better-todo-task-dialog-v174>
+          ></better-todo-task-dialog-v175>
         `;
       }
 
@@ -2298,7 +2298,7 @@
       }
     }
 
-    customElements.define("better-todo-task-list-v174", BetterTodoTaskList);
+    customElements.define("better-todo-task-list-v175", BetterTodoTaskList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoShoppingList
@@ -3056,7 +3056,7 @@
       }
     }
 
-    customElements.define("better-todo-shopping-list-v174", BetterTodoShoppingList);
+    customElements.define("better-todo-shopping-list-v175", BetterTodoShoppingList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoPanel
@@ -4137,17 +4137,17 @@
             <main class="workspace">
               ${this._preferencesError ? html`<p role="alert">${this._preferencesError}</p>` : ""}
               ${this._selectedEntityId ? isShopping ? html`
-                <better-todo-shopping-list-v174 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-shopping-list-v175 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   .completionPreferences=${this._completionPreferences}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-shopping-list-v174>
+                </better-todo-shopping-list-v175>
               ` : html`
-                <better-todo-task-list-v174 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-task-list-v175 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   .completionPreferences=${this._completionPreferences}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-task-list-v174>
+                </better-todo-task-list-v175>
               ` : html`<p>${this.hass?.localize("ui.panel.todo.no_lists") || "No lists found."}</p>`}
             </main>
             ${this._renderListSettings()}
@@ -4404,7 +4404,7 @@
       }
     }
 
-    customElements.define("better-todo-panel-v174", BetterTodoPanel);
+    customElements.define("better-todo-panel-v175", BetterTodoPanel);
   }
 
   // ── Registration entry point ────────────────────────────────────────────────

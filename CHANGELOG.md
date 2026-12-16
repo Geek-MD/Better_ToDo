@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.5] - 2026-12-16
+
+### Added
+
+- Parse natural shopping amounts such as `aceitunas 250 g`, storing `250` and `g` separately while keeping the clean product name.
+- Understand natural one-time deadlines such as `mañana`, `hoy a las 21:00`, weekdays, explicit dates, and relative phrases such as `en 2 días`.
+- Understand natural weekly schedules such as `todos los lunes a las 12:00` and `lunes miércoles y viernes`, plus ordinal monthly schedules such as `el primer viernes de cada mes`.
+
+### Changed
+
+- Start newly created task and shopping-item names with an uppercase letter.
+
 ## [1.7.4] - 2026-12-16
 
 ### Changed
