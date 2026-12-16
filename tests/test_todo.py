@@ -223,7 +223,7 @@ def test_quick_tags_combine_dates_times_and_recurrence() -> None:
     now = datetime.datetime(2026, 12, 6, 12, tzinfo=datetime.UTC)
 
     task = _parse_quick_tags(
-        "Pagar cuenta %20:30 %mañana !2", shopping=False, now=now
+        "Pagar cuenta *20:30 *mañana !2", shopping=False, now=now
     )
     assert task.summary == "Pagar cuenta"
     assert task.priority == 2
@@ -234,13 +234,13 @@ def test_quick_tags_combine_dates_times_and_recurrence() -> None:
     assert invalid.summary == "Pago !6"
 
     weekly = _parse_quick_tags(
-        "Sacar basura %%martes %21:00", shopping=False, now=now
+        "Sacar basura **martes *21:00", shopping=False, now=now
     )
     assert weekly.summary == "Sacar basura"
     assert weekly.rrule == "FREQ=WEEKLY;BYDAY=TU"
     assert weekly.due == datetime.datetime(2026, 12, 8, 21, tzinfo=datetime.UTC)
 
-    daily = _parse_quick_tags("Medicina %%20:30", shopping=False, now=now)
+    daily = _parse_quick_tags("Medicina **20:30", shopping=False, now=now)
     assert daily.rrule == "FREQ=DAILY;INTERVAL=1"
     assert daily.due == datetime.datetime(2026, 12, 6, 20, 30, tzinfo=datetime.UTC)
 
@@ -252,14 +252,14 @@ def test_quick_tags_support_quantity_dates_and_intervals() -> None:
     assert product.summary == "Bebida"
     assert product.quantity == "2"
 
-    exact = _parse_quick_tags("Regalo %21/12/26", shopping=False, now=now)
+    exact = _parse_quick_tags("Regalo *21/12/26", shopping=False, now=now)
     assert exact.due == datetime.date(2026, 12, 21)
 
-    fortnightly = _parse_quick_tags("Reporte %%2semanas", shopping=False, now=now)
+    fortnightly = _parse_quick_tags("Reporte **2semanas", shopping=False, now=now)
     assert fortnightly.rrule == "FREQ=WEEKLY;INTERVAL=2"
     assert fortnightly.due == datetime.date(2026, 12, 20)
 
-    next_time = _parse_quick_tags("Preparar café %20:30", shopping=False, now=now)
+    next_time = _parse_quick_tags("Preparar café *20:30", shopping=False, now=now)
     assert next_time.due == datetime.datetime(2026, 12, 7, 20, 30, tzinfo=datetime.UTC)
 
 
@@ -300,12 +300,12 @@ async def test_create_task_expands_quick_tags(tmp_path, mock_hass, monkeypatch):
     monkeypatch.setattr(todo_module.dt_util, "now", lambda: now)
     mock_hass.auth.async_get_users = AsyncMock(return_value=[
         SimpleNamespace(
-            id="ana-id", name="Ana", is_active=True, system_generated=False
+            id="ana-id", name="Ana María", is_active=True, system_generated=False
         )
     ])
     entity = _make_entity(tmp_path, mock_hass)
     await entity.async_create_todo_item(TodoItem(
-        summary="Informe !3 @Ana %%martes %21:00",
+        summary='Informe !3 +ana **martes *21:00 @"Oficina central" // Revisar el !2 con @Luis',
         status=TodoItemStatus.NEEDS_ACTION,
         description="[category:Work]\n\nSend to the team",
     ))
@@ -319,7 +319,8 @@ async def test_create_task_expands_quick_tags(tmp_path, mock_hass, monkeypatch):
     assert attrs["task_priorities"] == {stored.uid: 3}
     assert attrs["task_recurrence"][stored.uid] == "FREQ=WEEKLY;BYDAY=TU"
     assert attrs["task_details"][stored.uid]["category"] == "Work"
-    assert entity._attr_todo_items[0].description == "Send to the team"
+    assert entity._attr_todo_items[0].description == "Send to the team\n\nRevisar el !2 con @Luis"
+    assert attrs["task_locations"] == {stored.uid: "Oficina central"}
 
     stored.priority = 9
     assert entity.extra_state_attributes["task_priorities"] == {stored.uid: 5}
@@ -333,11 +334,30 @@ async def test_create_task_expands_quick_tags(tmp_path, mock_hass, monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_quick_assignee_uses_username_and_rejects_ambiguous_partial_names(tmp_path, mock_hass):
+    users = [
+        SimpleNamespace(
+            id="one", name="Edison Montes", is_active=True, system_generated=False,
+            credentials=[SimpleNamespace(auth_provider_type="homeassistant", data={"username": "edison"})],
+        ),
+        SimpleNamespace(
+            id="two", name="Edith Pérez", is_active=True, system_generated=False, credentials=[],
+        ),
+    ]
+    mock_hass.auth.async_get_users = AsyncMock(return_value=users)
+    entity = _make_entity(tmp_path, mock_hass)
+    assert await entity._async_resolve_quick_assignee("edison") == "one"
+    assert await entity._async_resolve_quick_assignee("perez") == "two"
+    with pytest.raises(ServiceValidationError, match="ambiguous"):
+        await entity._async_resolve_quick_assignee("edi")
+
+
+@pytest.mark.asyncio
 async def test_create_shopping_item_expands_quantity_tag(tmp_path, mock_hass):
     """A shopping quantity tag overrides the form's default quantity."""
     entity = _make_shopping_entity(tmp_path, mock_hass)
     await entity.async_create_todo_item(TodoItem(
-        summary="Bebida #2",
+        summary="Bebida #2 //Sin azúcar",
         description="[quantity:1]",
         status=TodoItemStatus.NEEDS_ACTION,
     ))
@@ -345,6 +365,7 @@ async def test_create_shopping_item_expands_quantity_tag(tmp_path, mock_hass):
     stored = entity._calendar.todos[0]
     assert stored.summary == "Bebida"
     assert entity.extra_state_attributes["task_details"][stored.uid]["quantity_value"] == "2"
+    assert entity.extra_state_attributes["task_details"][entity._calendar.todos[0].uid]["notes"] == "Sin azúcar"
 
 
 @pytest.mark.asyncio
@@ -721,6 +742,7 @@ async def test_shopping_item_stores_quantity_category_and_no_due_date(
         "quantity_value": "2",
         "unit": "L",
         "category": "dairy_eggs",
+        "notes": "Comprar fría",
     }
     assert entity.extra_state_attributes["shopping_categories"][-1] == "other"
     await entity.async_update_todo_item(replace(item, summary="Leche entera (3)"))

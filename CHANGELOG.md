@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.4] - 2026-12-16
+
+### Changed
+
+- Sort tasks by priority and then alphabetically within each section.
+- Use `+` for assignment, `*` for due dates, and `**` for recurrence. Assignment accepts a username, display name, or unambiguous partial name.
+
+### Added
+
+- Use `@` for a task's context or location and `//` for notes on tasks and shopping items.
+
 ## [1.7.3] - 2026-12-15
 
 ### Added

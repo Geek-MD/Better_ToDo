@@ -16,7 +16,7 @@ Tasks and groceries have their own lists and live in your Home Assistant install
 
 ### Keep on top of household tasks
 
-Give a task a due date, set its priority, or assign it to someone in Home Assistant. The board groups tasks by who’s doing them and when they’re due, with a progress meter for work due in the next seven days and tasks without a deadline. On a narrow screen, the columns stack so you can still work through the list on your phone.
+Give a task a due date, set its priority, or assign it to someone in Home Assistant. The board groups tasks by who’s doing them and when they’re due, then sorts each section by priority and title, with a progress meter for work due in the next seven days and tasks without a deadline. On a narrow screen, the columns stack so you can still work through the list on your phone.
 
 Set a chore to repeat and check it off when you’re done. Better ToDo records the completed occurrence and moves the active task to its next due date. **Hide completed** leaves recently completed tasks and purchases visible for 10 minutes so you can uncheck them. Change the delay or turn it off in **Better ToDo → Settings**. **Show completed** lets you see completed items after the delay. The delay preference follows your Home Assistant account. **List settings** lets you change the list’s name and the retention period for completed items. Cleanup runs at startup and daily, with a default retention of one calendar month.
 
@@ -60,7 +60,7 @@ Use **New list** in the panel when you want another task list. Each list is save
 
 ### 3. Try adding something
 
-Add **Milk #2** to Shopping and **Take out the bins %%tuesday** to your task list. Better ToDo stores the quantity and recurrence, and the titles stay clean. You can also set those values from the item editor.
+Add **Milk #2** to Shopping and `Take out the bins **tuesday` to your task list. Better ToDo stores the quantity and recurrence, and the titles stay clean. You can also set those values from the item editor.
 
 The panel uses Home Assistant’s language and works in English, Spanish, Portuguese, French, and German. Use **Settings → Appearance** to choose a palette. Better ToDo saves the palette, list visibility, and completed-item preferences in Home Assistant so they follow your account across devices. To bring over browser preferences from a previous version, open Better ToDo in the browser where you set them.
 
@@ -128,11 +128,15 @@ Quick tags work in the Better ToDo add field and through Home Assistant’s `tod
 |---|---|---|
 | `#number` | `Milk #2` | Sets the shopping quantity to 2. |
 | `!number` | `Send report !2` | Sets task priority. 1 is highest and 5 is lowest. |
-| `@name` | `Send report @Ana` | Assigns to a matching active Home Assistant user. Use `_` for spaces. |
-| `%value` | `Call %tomorrow` | Sets a one-time deadline. |
-| `%%value` | `Bins %%tuesday` | Sets a recurring deadline. |
+| `+name` | `Send report +Ana` | Assigns to an active Home Assistant user. Use a username, display name, or unambiguous partial name. |
+| `*value` | `Call *tomorrow` | Sets a one-time deadline. |
+| `**value` | `Bins **tuesday` | Sets a recurring deadline. |
+| `@place` | `Send report @"Home office"` | Stores and displays the task’s context or location. |
+| `// note` | `Milk #2 // Lactose-free` | Adds the rest of the line as a note on a task or shopping item. |
 
-English and Spanish weekday and interval names are supported. One-time deadlines can use values such as `%mañana`, `%tonight`, `%5days`, `%21/12/26`, or `%20:30`. Use values such as `%%tuesday`, `%%20:30`, or `%%2weeks` for recurrence. Combine date and time when needed, as in `Sacar basura %%martes %21:00`.
+Use quotes or underscores for multiword assignees and locations. If a partial name matches several people, enter the full name or username.
+
+English and Spanish weekday and interval names are supported. One-time deadlines can use values such as `*mañana`, `*tonight`, `*5days`, `*21/12/26`, or `*20:30`. Use values such as `**tuesday`, `**20:30`, or `**2weeks` for recurrence. Combine date and time when needed, as in `Sacar basura **martes *21:00`. Put notes after the other tags.
 
 ## Automation reference
 
@@ -146,6 +150,7 @@ Better ToDo lists are Home Assistant `todo.*` entities. Use them with the standa
 | `task_details` | Item UIDs mapped to structured details such as quantity, unit, and category. |
 | `task_assignees` | Task UIDs mapped to Home Assistant user IDs. |
 | `task_priorities` | Task UIDs mapped to numeric priorities. |
+| `task_locations` | Task UIDs mapped to the context or location supplied with `@`. |
 
 ### Recurring tasks
 

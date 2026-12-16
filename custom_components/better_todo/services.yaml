@@ -134,7 +134,6 @@ add_assigned_task:
       selector:
         text:
     user_id:
-      required: true
       selector:
         text:
     description:

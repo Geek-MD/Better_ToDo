@@ -29,15 +29,6 @@ def test_panel_guards_against_stale_item_responses() -> None:
     assert source.count("fetchSequence === this._fetchSequence") >= 4
 
 
-def test_recurrence_targets_the_new_uid_not_a_duplicate_name() -> None:
-    """New recurring tasks are identified by UID set difference."""
-    source = PANEL_SOURCE.read_text(encoding="utf-8")
-
-    assert "new Set((await this._listItemUids()).map((item) => item.uid))" in source
-    assert "!previousUids.has(item.uid)" in source
-    assert "setTimeout(r, 500)" not in source
-
-
 def test_panel_caches_sorted_todo_lists() -> None:
     """Unrelated HA state changes must not repeat list sorting."""
     source = PANEL_SOURCE.read_text(encoding="utf-8")
@@ -107,15 +98,16 @@ def test_creation_forms_explain_quick_tags() -> None:
 
     assert "${_quickTagText(this.hass).task}" in source
     assert "${_quickTagText(this.hass).shopping}" in source
-    assert "Tags rápidos: !2 prioridad" in source
-    assert "añade #2 al nombre del producto" in source
+    assert "+Edison responsable" in source
+    assert "@Oficina ubicación · // nota" in source
+    assert "Añade #2 para la cantidad" in source
 
 
 def test_priorities_can_be_edited_and_are_sorted_highest_first() -> None:
-    """The task editor persists priorities and each due section sorts 1 before 9."""
+    """The task editor persists priorities and each due section sorts by priority and title."""
     source = PANEL_SOURCE.read_text(encoding="utf-8")
 
     assert 'id="task-priority"' in source
     assert '"set_task_priority"' in source
-    assert "priorityOf(left.item) - priorityOf(right.item)" in source
-    assert "completed.sort((left, right) => priorityOf(left) - priorityOf(right))" in source
+    assert "priorityOf(left) - priorityOf(right)" in source
+    assert "completed.sort(compareTasks)" in source

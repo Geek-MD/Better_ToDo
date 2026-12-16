@@ -100,7 +100,10 @@ _LOGGER = logging.getLogger(__name__)
 _ASSIGNEE_CATEGORY_PREFIX = "better-todo-assignee:"
 _RECURRENCE_ORIGIN_PREFIX = "better-todo-recurrence-origin:"
 
-_QUICK_TAG_RE = re.compile(r"(?<!\S)(?P<tag>%%|[%!#@])(?P<value>\S+)")
+_QUICK_TAG_RE = re.compile(
+    r'(?<!\S)(?:(?P<note>//)|(?P<tag>\*\*|[*!#+@])'
+    r'(?:"(?P<quoted>[^"]+)"(?=\s|$)|(?P<value>[^"\s]\S*)))'
+)
 _QUICK_NUMBER_RE = re.compile(r"\d+(?:[.,]\d+)?")
 _SHOPPING_TITLE_QUANTITY_RE = re.compile(r"(.+) \((\d+(?:[.,]\d+)?(?:\s*/\s*\d+)?)\)")
 _MAX_PRIORITY = 5
@@ -149,6 +152,8 @@ class _QuickTags:
     quantity: str | None = None
     priority: int | None = None
     assignee: str | None = None
+    location: str | None = None
+    note: str | None = None
     due: datetime.date | datetime.datetime | None = None
     rrule: str | None = None
 
@@ -242,17 +247,26 @@ def _parse_quick_tags(summary: str, *, shopping: bool, now: datetime.datetime) -
     due_time: datetime.time | None = None
     time_fallback_date: datetime.date | None = None
     for match in _QUICK_TAG_RE.finditer(summary):
-        tag, value = match.group("tag"), match.group("value")
+        if match.group("note"):
+            note = summary[match.end():].strip()
+            if note:
+                values["note"] = note
+                spans.append((match.start(), len(summary)))
+            break
+        tag = match.group("tag")
+        quoted = match.group("quoted")
+        value = quoted if quoted is not None else match.group("value")
         if shopping and tag == "#" and _QUICK_NUMBER_RE.fullmatch(value):
             values["quantity"] = value.replace(",", ".")
         elif (
             not shopping and tag == "!" and re.fullmatch(r"[1-9]", value)
             and int(value) <= _MAX_PRIORITY
         ):
-            values["priority"] = int(value)
-        elif not shopping and tag == "@" and value:
-            values["assignee"] = value.replace("_", " ")
-        elif not shopping and tag == "%" and (due := _quick_due(value, now)) is not None:
+            values.setdefault("priority", int(value))
+        elif not shopping and tag in {"+", "@"} and value.strip():
+            key = "assignee" if tag == "+" else "location"
+            values[key] = value.strip() if quoted is not None else value.replace("_", " ")
+        elif not shopping and tag == "*" and (due := _quick_due(value, now)) is not None:
             if isinstance(due, datetime.datetime):
                 due_time = due.timetz()
                 if ":" in value:
@@ -261,7 +275,7 @@ def _parse_quick_tags(summary: str, *, shopping: bool, now: datetime.datetime) -
                     due_date = due.date()
             else:
                 due_date = due
-        elif not shopping and tag == "%%" and (recurrence := _quick_recurrence(value, now)):
+        elif not shopping and tag == "**" and (recurrence := _quick_recurrence(value, now)):
             values["rrule"], recurrence_due = recurrence
             due_date = (
                 recurrence_due.date()
@@ -283,6 +297,13 @@ def _parse_quick_tags(summary: str, *, shopping: bool, now: datetime.datetime) -
         cleaned = cleaned[:start] + cleaned[end:]
     values["summary"] = " ".join(cleaned.split())
     return _QuickTags(**values)
+
+def _append_quick_note(description: str | None, note: str | None) -> str | None:
+    """Append quick-tag prose after any existing notes or structured metadata."""
+    if not note:
+        return description
+    return f"{description.rstrip()}\n\n{note}" if description else f"\n{note}"
+
 
 # Ordered from the most specific groups to the broadest. Product names are
 # normalized before matching, so accented and mixed-case names work too.
@@ -823,7 +844,7 @@ async def async_setup_entry(
         "add_assigned_task",
         {
             vol.Required("summary"): cv.string,
-            vol.Required("user_id"): cv.string,
+            vol.Optional("user_id"): cv.string,
             vol.Optional("description"): cv.string,
             vol.Optional("due_date"): cv.date,
             vol.Optional("due_datetime"): cv.datetime,
@@ -1055,8 +1076,11 @@ class BetterTodoListEntity(TodoListEntity):
         priorities: dict[str, int] = {}
         details: dict[str, dict[str, str]] = {}
         assignees: dict[str, str] = {}
+        locations: dict[str, str] = {}
         shopping = isinstance(self, ShoppingListTodoListEntity)
         for todo in self._calendar.todos:
+            if todo.location:
+                locations[todo.uid] = todo.location
             if todo.priority:
                 priorities[todo.uid] = min(todo.priority, _MAX_PRIORITY)
             if user_id := _get_assignee(todo):
@@ -1066,10 +1090,10 @@ class BetterTodoListEntity(TodoListEntity):
                     recurrence[todo.uid] = todo.rrule.as_rrule_str()
                 except (AttributeError, ValueError):
                     recurrence[todo.uid] = str(todo.rrule)
-            quantity, unit, category, repeat, _ = _decode_description_structured(
+            quantity, unit, category, repeat, notes = _decode_description_structured(
                 todo.description
             )
-            if quantity is not None or unit is not None or category is not None or repeat is not None:
+            if quantity is not None or unit is not None or category is not None or repeat is not None or (shopping and notes):
                 entry: dict[str, str] = {}
                 quantity_joined = _join_quantity_and_unit(quantity, unit)
                 if quantity_joined is not None:
@@ -1078,6 +1102,8 @@ class BetterTodoListEntity(TodoListEntity):
                     entry["summary"] = todo.summary or ""
                     quantity, unit = _shopping_quantity_parts(quantity, unit)
                     entry["quantity_value"] = quantity or "1"
+                    if notes:
+                        entry["notes"] = notes
                 if unit is not None:
                     entry["unit"] = unit
                 if category is not None:
@@ -1096,6 +1122,8 @@ class BetterTodoListEntity(TodoListEntity):
         else:
             attrs["task_assignees"] = assignees
             attrs["task_priorities"] = priorities
+        if locations:
+            attrs["task_locations"] = locations
         if recurrence:
             attrs["task_recurrence"] = recurrence
         if details:
@@ -1108,25 +1136,35 @@ class BetterTodoListEntity(TodoListEntity):
 
     async def async_create_todo_item(self, item: TodoItem) -> None:
         """Create a new task, expanding quick tags from its name."""
+        await self._async_create_task(item)
+
+    async def _async_create_task(
+        self, item: TodoItem, *, user_id: str | None = None, rrule: str | None = None,
+    ) -> None:
         now = dt_util.now().astimezone(dt_util.get_default_time_zone())
         quick = _parse_quick_tags(item.summary or "", shopping=False, now=now)
         if not quick.summary:
             raise ServiceValidationError("A task name is required")
+        recurrence = rrule or quick.rrule
+        description = _append_quick_note(item.description, quick.note)
         todo = _ha_item_to_ical(dataclasses.replace(
             item,
             summary=quick.summary,
             due=item.due or quick.due,
-            description=(
-                _description_with_recurrence(item.description, quick.rrule)
-                if quick.rrule else item.description
-            ),
+            description=_description_with_recurrence(description, recurrence) if recurrence else description,
         ))
+        todo.location = quick.location
         if quick.priority is not None:
             todo.priority = Priority(quick.priority)
-        if quick.assignee:
-            _set_assignee(todo, await self._async_resolve_quick_assignee(quick.assignee))
-        if quick.rrule:
-            todo.rrule = Recur.from_rrule(quick.rrule)
+        if user_id is None and quick.assignee:
+            user_id = await self._async_resolve_quick_assignee(quick.assignee)
+        if user_id:
+            _set_assignee(todo, user_id)
+        if recurrence:
+            try:
+                todo.rrule = Recur.from_rrule(recurrence)
+            except ValueError as err:
+                raise ServiceValidationError("Invalid task recurrence") from err
         await self._async_add_ical_todo(todo)
 
     async def _async_add_ical_todo(self, todo: Todo, *, if_missing: bool = False) -> None:
@@ -1199,6 +1237,7 @@ class BetterTodoListEntity(TodoListEntity):
                     completed_occurrence = Todo(
                         summary=existing.summary,
                         due=existing.due,
+                        location=existing.location,
                         status=TodoStatus.COMPLETED,
                         completed=dt_util.now().astimezone(datetime.UTC),
                         description=_encode_description(quantity, category, notes, unit=unit),
@@ -1475,17 +1514,40 @@ class BetterTodoListEntity(TodoListEntity):
         await self.async_update_ha_state(force_refresh=True)
 
     async def _async_resolve_quick_assignee(self, name: str) -> str:
-        """Resolve an active human user by display name or user ID."""
-        wanted = _quick_value(name)
-        matches = [
+        """Resolve an active user by ID, username, or an unambiguous name."""
+        def normalize(value: str) -> str:
+            return " ".join(re.findall(r"[^\W_]+", _quick_value(value)))
+
+        wanted = normalize(name)
+        users = [
             user for user in await self.hass.auth.async_get_users()
             if user.is_active and not user.system_generated
-            and wanted in {_quick_value(user.id), _quick_value(user.name or user.id)}
         ]
+        for user in users:
+            if user.id.casefold() == name.casefold():
+                return user.id
+
+        exact: list[str] = []
+        partial: list[str] = []
+        for user in users:
+            aliases = {normalize(user.name or "")}
+            for credential in getattr(user, "credentials", ()):
+                if credential.auth_provider_type == "homeassistant":
+                    username = credential.data.get("username")
+                    if isinstance(username, str):
+                        aliases.add(normalize(username))
+            if wanted and wanted in aliases:
+                exact.append(user.id)
+            elif wanted and any(
+                alias.startswith(wanted) or any(word.startswith(wanted) for word in alias.split())
+                for alias in aliases
+            ):
+                partial.append(user.id)
+        matches = exact or partial
         if len(matches) != 1:
             reason = "ambiguous" if matches else "not found"
-            raise ServiceValidationError(f"Assignee '{name}' was {reason}")
-        return matches[0].id
+            raise ServiceValidationError(f"Assignee '{name}' was {reason}. Use the full name or username.")
+        return matches[0]
 
     async def _async_validate_assignee(self, user_id: str | None) -> None:
         """Require a human Home Assistant user on regular task lists."""
@@ -1517,41 +1579,27 @@ class BetterTodoListEntity(TodoListEntity):
     async def _async_add_assigned_task(
         self,
         summary: str,
-        user_id: str,
+        user_id: str | None = None,
         description: str = "",
         due_date: datetime.date | None = None,
         due_datetime: datetime.datetime | None = None,
         rrule: str | None = None,
     ) -> None:
-        """Create the task and assignment together without a UID lookup."""
-        now = dt_util.now().astimezone(dt_util.get_default_time_zone())
-        quick = _parse_quick_tags(summary, shopping=False, now=now)
-        if not quick.summary or not user_id:
-            raise ServiceValidationError("A task name and assignee are required")
+        """Create the task and any assignment or recurrence together."""
         if due_date is not None and due_datetime is not None:
             raise ServiceValidationError("Specify a due date or a due date and time")
+        if user_id == "":
+            raise ServiceValidationError("An assignee is required when specifying a user ID")
         await self._async_validate_assignee(user_id)
         if due_datetime is not None and due_datetime.tzinfo is None:
             due_datetime = due_datetime.replace(tzinfo=dt_util.get_default_time_zone())
-        todo = _ha_item_to_ical(
+        await self._async_create_task(
             TodoItem(
-                summary=quick.summary,
-                status=TodoItemStatus.NEEDS_ACTION,
-                due=due_datetime or due_date or quick.due,
-                description=description,
-            )
+                summary=summary, status=TodoItemStatus.NEEDS_ACTION,
+                due=due_datetime or due_date, description=description,
+            ),
+            user_id=user_id, rrule=rrule,
         )
-        _set_assignee(todo, user_id)
-        if quick.priority is not None:
-            todo.priority = Priority(quick.priority)
-        recurrence = rrule or quick.rrule
-        if recurrence:
-            try:
-                todo.rrule = Recur.from_rrule(recurrence)
-            except ValueError as err:
-                raise ServiceValidationError("Invalid task recurrence") from err
-            todo.description = _description_with_recurrence(description, recurrence)
-        await self._async_add_ical_todo(todo)
 
     # ------------------------------------------------------------------
     # Persistence
@@ -1798,7 +1846,7 @@ class ShoppingListTodoListEntity(BetterTodoListEntity):
             description=_encode_description(
                 quantity,
                 manual_category or self._category_for_product(summary),
-                notes,
+                _append_quick_note(notes, quick.note),
                 unit=unit,
                 category_mode="manual" if manual_category else None,
             ),

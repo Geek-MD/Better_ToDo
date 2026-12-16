@@ -29,7 +29,7 @@
   function _definePanel() {
     // Keep this release's tags separate from older bundles already registered
     // by Home Assistant in the same browser tab.
-    if (customElements.get("better-todo-panel-v173")) return;
+    if (customElements.get("better-todo-panel-v174")) return;
 
     const LitElement = _getLitElementBase();
     if (!LitElement) return;
@@ -77,7 +77,6 @@
       arrowLeft: [448,512,"M9.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.2 288 416 288c17.7 0 32-14.3 32-32s-14.3-32-32-32l-306.7 0L214.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"],
       xmark: [384,512,"M342.6 150.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L192 210.7 86.6 105.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3L146.7 256 41.4 361.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0L192 301.3 297.4 406.6c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L237.3 256 342.6 150.6z"],
       bars: [448,512,"M0 96C0 78.3 14.3 64 32 64l384 0c17.7 0 32 14.3 32 32s-14.3 32-32 32L32 128C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32l384 0c17.7 0 32 14.3 32 32s-14.3 32-32 32L32 288c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32L32 448c-17.7 0-32-14.3-32-32s14.3-32 32-32l384 0c17.7 0 32 14.3 32 32z"],
-      arrowUp: [384,512,"M214.6 41.4c-12.5-12.5-32.8-12.5-45.3 0l-160 160c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0L160 141.2 160 448c0 17.7 14.3 32 32 32s32-14.3 32-32l0-306.7L329.4 246.6c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3l-160-160z"],
       trash: [448,512,"M135.2 17.7L128 32 32 32C14.3 32 0 46.3 0 64S14.3 96 32 96l384 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-96 0-7.2-14.3C307.4 6.8 296.3 0 284.2 0L163.8 0c-12.1 0-23.2 6.8-28.6 17.7zM416 128L32 128 53.2 467c1.6 25.3 22.6 45 47.9 45l245.8 0c25.3 0 46.3-19.7 47.9-45L416 128z"],
       listCheck: [512,512,"M152.1 38.2c9.9 8.9 10.7 24 1.8 33.9l-72 80c-4.4 4.9-10.6 7.8-17.2 7.9s-12.9-2.4-17.6-7L7 113C-2.3 103.6-2.3 88.4 7 79s24.6-9.4 33.9 0l22.1 22.1 55.1-61.2c8.9-9.9 24-10.7 33.9-1.8zm0 160c9.9 8.9 10.7 24 1.8 33.9l-72 80c-4.4 4.9-10.6 7.8-17.2 7.9s-12.9-2.4-17.6-7L7 273c-9.4-9.4-9.4-24.6 0-33.9s24.6-9.4 33.9 0l22.1 22.1 55.1-61.2c8.9-9.9 24-10.7 33.9-1.8zM224 96c0-17.7 14.3-32 32-32l224 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-224 0c-17.7 0-32-14.3-32-32zm0 160c0-17.7 14.3-32 32-32l224 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-224 0c-17.7 0-32-14.3-32-32zM160 416c0-17.7 14.3-32 32-32l288 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-288 0c-17.7 0-32-14.3-32-32zM48 368a48 48 0 1 1 0 96 48 48 0 1 1 0-96z"],
     };
@@ -862,28 +861,28 @@
       _assignmentLabels[hass?.locale?.language?.split("-")[0]] || _assignmentLabels.en;
     const _quickTagLabels = {
       en: {
-        task: "Quick tags: !2 priority · @Ana assignee · %tomorrow or %20:30 due · %%tuesday repeat",
-        shopping: "Quick tag: add #2 to the product name to set its quantity",
+        task: "!2 priority · +Ana assignee · *tomorrow due · **tuesday repeat · @Office location · // note",
+        shopping: "Add #2 for quantity or // followed by a note",
         priority: "Priority", noPriority: "No priority", highest: "highest", lowest: "lowest",
       },
       es: {
-        task: "Tags rápidos: !2 prioridad · @Ana responsable · %mañana o %20:30 vencimiento · %%martes repetición",
-        shopping: "Tag rápido: añade #2 al nombre del producto para indicar la cantidad",
+        task: "!2 prioridad · +Edison responsable · *mañana vencimiento · **martes repetición · @Oficina ubicación · // nota",
+        shopping: "Añade #2 para la cantidad o // seguido de una nota",
         priority: "Prioridad", noPriority: "Sin prioridad", highest: "máxima", lowest: "mínima",
       },
       de: {
-        task: "Schnelltags: !2 Priorität · @Ana Zuweisung · %tomorrow oder %20:30 fällig · %%tuesday Wiederholung",
-        shopping: "Schnelltag: #2 im Produktnamen legt die Menge fest",
+        task: "!2 Priorität · +Ana Zuweisung · *tomorrow fällig · **tuesday Wiederholung · @Büro Ort · // Notiz",
+        shopping: "#2 legt die Menge fest. // leitet eine Notiz ein.",
         priority: "Priorität", noPriority: "Keine Priorität", highest: "höchste", lowest: "niedrigste",
       },
       fr: {
-        task: "Tags rapides : !2 priorité · @Ana responsable · %tomorrow ou %20:30 échéance · %%tuesday répétition",
-        shopping: "Tag rapide : ajoutez #2 au nom du produit pour définir la quantité",
+        task: "!2 priorité · +Ana responsable · *tomorrow échéance · **tuesday répétition · @Bureau lieu · // note",
+        shopping: "Ajoutez #2 pour la quantité ou // suivi d’une note",
         priority: "Priorité", noPriority: "Sans priorité", highest: "maximale", lowest: "minimale",
       },
       pt: {
-        task: "Tags rápidos: !2 prioridade · @Ana responsável · %tomorrow ou %20:30 prazo · %%tuesday repetição",
-        shopping: "Tag rápido: adicione #2 ao nome do produto para definir a quantidade",
+        task: "!2 prioridade · +Ana responsável · *tomorrow prazo · **tuesday repetição · @Escritório local · // nota",
+        shopping: "Adicione #2 para a quantidade ou // seguido de uma nota",
         priority: "Prioridade", noPriority: "Sem prioridade", highest: "máxima", lowest: "mínima",
       },
     };
@@ -1069,32 +1068,6 @@
           : [...this._weekdays, day];
       }
 
-      async _listItemUids() {
-        const result = await this.hass.callWS({
-          type: "todo/item/list", entity_id: this.entityId,
-        });
-        return result?.items || [];
-      }
-
-      async _findCreatedItemUid(summary, previousUids) {
-        // The todo.add_item service does not return the generated UID. Poll the
-        // local entity briefly and identify the item by set difference, which
-        // remains correct when multiple tasks share the same summary.
-        for (let attempt = 0; attempt < 8; attempt++) {
-          if (attempt > 0) {
-            await new Promise((resolve) => {
-              setTimeout(resolve, 100 * attempt);
-            });
-          }
-          const items = await this._listItemUids();
-          const created = items.find(
-            (item) => item.summary === summary && !previousUids.has(item.uid)
-          );
-          if (created) return created.uid;
-        }
-        return null;
-      }
-
       _getRecurrenceRule() {
         return _buildRrule(this._preset, this._weekdays, {
           customMode: this._customMode,
@@ -1116,7 +1089,7 @@
 
         const rruleStr = this._getRecurrenceRule();
         const notes = this._notes.trim();
-        const createSummary = this._priority ? `${summary} !${this._priority}` : summary;
+        const createSummary = this._priority ? `!${this._priority} ${summary}` : summary;
 
         try {
           if (this._item) {
@@ -1150,24 +1123,18 @@
                 ...target, priority: this._priority ? Number(this._priority) : null,
               });
             }
-          } else if (this.supportsAssignment && this._assignee) {
+          } else if (this.supportsAssignment && (this._assignee || rruleStr)) {
             const data = {
               entity_id: this.entityId,
               summary: createSummary,
               description: notes,
-              user_id: this._assignee,
             };
+            if (this._assignee) data.user_id = this._assignee;
             if (this._dueDate && this._dueTime) data.due_datetime = `${this._dueDate}T${this._dueTime}:00`;
             else if (this._dueDate) data.due_date = this._dueDate;
             if (rruleStr) data.rrule = rruleStr;
             await this.hass.callService("better_todo", "add_assigned_task", data);
           } else {
-            // ── Create new item ──────────────────────────────────────────────
-            // Snapshot existing UIDs before creation so recurrence is attached
-            // to the exact new item, even when task names are duplicated.
-            const previousUids = rruleStr
-              ? new Set((await this._listItemUids()).map((item) => item.uid))
-              : null;
             const cr = {
               entity_id:   this.entityId,
               item:        createSummary,
@@ -1179,17 +1146,6 @@
             }
             await this.hass.callService("todo", "add_item", cr);
 
-            // To set recurrence on the brand-new item we first need its UID.
-            if (rruleStr) {
-              const newUid = await this._findCreatedItemUid(summary, previousUids);
-              if (newUid) {
-                await this.hass.callService("better_todo", "set_task_recurrence", {
-                  entity_id: this.entityId, item: newUid, rrule: rruleStr,
-                });
-              } else {
-                throw new Error("The new task was created, but its recurrence could not be set.");
-              }
-            }
           }
 
           this._saving = false;
@@ -1736,7 +1692,7 @@
       }
     }
 
-    customElements.define("better-todo-task-dialog-v173", BetterTodoTaskDialog);
+    customElements.define("better-todo-task-dialog-v174", BetterTodoTaskDialog);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoTaskList
@@ -1929,7 +1885,7 @@
       }
 
       _dialog() {
-        return this.shadowRoot?.querySelector("better-todo-task-dialog-v173");
+        return this.shadowRoot?.querySelector("better-todo-task-dialog-v174");
       }
 
       _openCreate() {
@@ -1991,17 +1947,6 @@
           }));
       }
 
-      _moveTaskUp(item, previousItem) {
-        const preceding = this._items[this._items.findIndex(({ uid }) => uid === previousItem.uid) - 1];
-        return this._runTaskAction(item, ({ entity_id }) =>
-          this.hass.callWS({
-            type: "todo/item/move",
-            entity_id,
-            uid: item.uid,
-            ...(preceding ? { previous_uid: preceding.uid } : {}),
-          }));
-      }
-
       _scheduleDeadlineRefresh() {
         clearTimeout(this._deadlineTimer);
         if (!this.isConnected || document.hidden || !this._supportsAssignment) return;
@@ -2043,19 +1988,22 @@
           const due = _parseDue(item.due);
           sections.get(_dueSection(due, deadlineContext)).push({ item, due });
         }
-        const priorityOf = (item) => this._priorities?.[item.uid] || 6;
-        for (const entries of sections.values()) {
-          entries.sort((left, right) => priorityOf(left.item) - priorityOf(right.item));
-        }
-        completed.sort((left, right) => priorityOf(left) - priorityOf(right));
-        const moveUp = L("ui.common.move_up", "Move up");
-        const remove = L("ui.common.delete", "Delete");
         const locale = this.hass?.locale?.language;
+        const priorityOf = (item) => this._priorities?.[item.uid] || 6;
+        const compareTasks = (left, right) => priorityOf(left) - priorityOf(right) ||
+          (left.summary || "").localeCompare(right.summary || "", locale, { sensitivity: "base" });
+        for (const entries of sections.values()) {
+          entries.sort((left, right) => compareTasks(left.item, right.item));
+        }
+        completed.sort(compareTasks);
+        const remove = L("ui.common.delete", "Delete");
         const labels = _dueLabels[locale?.split("-")[0]] || _dueLabels.en;
-        const renderRow = (item, due, previousItem) => {
+        const renderRow = (item, due) => {
           const done = _isComplete(item);
           const notes = item.description;
-          const rrule = this.hass?.states[this.entityId]?.attributes?.task_recurrence?.[item.uid];
+          const attributes = this.hass?.states[this.entityId]?.attributes;
+          const location = attributes?.task_locations?.[item.uid];
+          const rrule = attributes?.task_recurrence?.[item.uid];
           const priority = this._priorities?.[item.uid];
           const recurrence = rrule && _parseRrule(rrule).preset;
           const disabled = this._unavailable || this._pendingItems.has(item.uid);
@@ -2067,17 +2015,18 @@
               <button type="button" class="task-summary" ?disabled=${disabled} @click=${() => this._openEdit(item)}>
                 <span class="task-title">${item.summary}</span>
                 ${!done && notes ? html`<small class="task-notes">${notes}</small>` : ""}
-                ${!done && (due || rrule || priority) ? html`
+                ${location || (!done && (due || rrule || priority)) ? html`
                   <span class="task-tags">
-                    ${priority ? html`<span class="task-tag priority">!${priority}</span>` : ""}
-                    ${due ? html`<span class="task-tag">${_icon("calendarDays")}
+                    ${location ? html`<span class="task-tag">@${location}</span>` : ""}
+                    ${!done && priority ? html`<span class="task-tag priority">!${priority}</span>` : ""}
+                    ${!done && due ? html`<span class="task-tag">${_icon("calendarDays")}
                       ${new Date(due.timestamp).toLocaleString(locale, {
                         day: "numeric", month: "short", year: "numeric",
                         timeZone: due.dateOnly ? "UTC" : deadlineContext.timeZone,
                         ...(!due.dateOnly ? { hour: "numeric", minute: "2-digit" } : {}),
                       })}
                     </span>` : ""}
-                    ${rrule ? html`<span class="task-tag repeat">${_icon("repeat")}
+                    ${!done && rrule ? html`<span class="task-tag repeat">${_icon("repeat")}
                       ${L(`ui.components.calendar.event.recurrence.${recurrence}`,
                         L("ui.components.calendar.event.recurrence.repeat", "Repeat"))}
                     </span>` : ""}
@@ -2086,10 +2035,6 @@
               </button>
               <div class="row-actions">
                 ${this._drag.handleFor(item, disabled)}
-                ${previousItem ? html`
-                  <button type="button" aria-label=${moveUp} title=${moveUp} ?disabled=${disabled}
-                    @click=${() => this._moveTaskUp(item, previousItem)}>${_icon("arrowUp")}</button>
-                ` : ""}
                 <button type="button" aria-label=${remove} title=${remove} ?disabled=${disabled}
                   @click=${() => this._deleteTask(item)}>${_icon("trash")}</button>
               </div>
@@ -2113,7 +2058,7 @@
               return entries.length ? html`
                 <div class="due-section" data-due-status=${key}>
                   <h3>${labels[position]}</h3>
-                  <ul>${entries.map(({ item, due }, row) => renderRow(item, due, entries[row - 1]?.item))}</ul>
+                  <ul>${entries.map(({ item, due }) => renderRow(item, due))}</ul>
                 </div>
               ` : "";
             })}
@@ -2175,14 +2120,14 @@
               : html`<p role="status">${this._itemsError ? _boardText(this.hass)[9] : loading}</p>`)
             : (this._card || html`<p role="status">${loading}</p>`)}
           ${this._actionError ? html`<p role="alert">${this._actionError}</p>` : ""}
-          <better-todo-task-dialog-v173
+          <better-todo-task-dialog-v174
             .hass=${this.hass}
             .entityId=${this.entityId}
             .supportsAssignment=${own}
             .users=${this._users}
             .usersError=${this._usersError}
             @item-saved=${() => this._fetchItems()}
-          ></better-todo-task-dialog-v173>
+          ></better-todo-task-dialog-v174>
         `;
       }
 
@@ -2243,7 +2188,7 @@
       }
     }
 
-    customElements.define("better-todo-task-list-v173", BetterTodoTaskList);
+    customElements.define("better-todo-task-list-v174", BetterTodoTaskList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoShoppingList
@@ -2860,7 +2805,7 @@
                         @dragend=${() => this._drag.reset()}>
                         ${_taskCheck(item, disabled, () => this._toggle(item))}
                         <button type="button" class="shop-name" ?disabled=${this._saving}
-                          @click=${() => this._editItem(item, detailsForItem)}>${detailsForItem.summary ?? item.summary}${quantity ? html` <small>(${quantity})${unit ? ` ${unit}` : ""}</small>` : ""}</button>
+                          @click=${() => this._editItem(item, detailsForItem)}>${detailsForItem.summary ?? item.summary}${quantity ? html` <small>(${quantity})${unit ? ` ${unit}` : ""}</small>` : ""}${detailsForItem.notes ? html`<small class="shopping-note">${detailsForItem.notes}</small>` : ""}</button>
                         <div class="row-actions">
                           ${this._drag.handleFor(item, disabled)}
                           <button type="button" aria-label=${remove} title=${remove} ?disabled=${disabled}
@@ -2912,6 +2857,7 @@
           li { display: flex; align-items: center; gap: 6px; padding: 4px; background: var(--bt-surface); border-radius: 10px; border: 1px solid var(--bt-border); }
           .shop-name { flex: 1; min-width: 0; overflow-wrap: anywhere; border: 0; padding: 6px 2px; background: transparent; color: inherit; text-align: start; font: inherit; cursor: pointer; }
           .suggestion-name { cursor: inherit; }
+          .shopping-note { display: block; white-space: pre-wrap; }
           .row-actions .suggestion-accept { color: var(--bt-done); }
           .suggestion-dismissal {
             box-sizing: border-box; inline-size: min(380px, calc(100% - 32px)); padding: 20px;
@@ -2957,7 +2903,7 @@
       }
     }
 
-    customElements.define("better-todo-shopping-list-v173", BetterTodoShoppingList);
+    customElements.define("better-todo-shopping-list-v174", BetterTodoShoppingList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoPanel
@@ -4038,17 +3984,17 @@
             <main class="workspace">
               ${this._preferencesError ? html`<p role="alert">${this._preferencesError}</p>` : ""}
               ${this._selectedEntityId ? isShopping ? html`
-                <better-todo-shopping-list-v173 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-shopping-list-v174 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   .completionPreferences=${this._completionPreferences}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-shopping-list-v173>
+                </better-todo-shopping-list-v174>
               ` : html`
-                <better-todo-task-list-v173 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-task-list-v174 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   .completionPreferences=${this._completionPreferences}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-task-list-v173>
+                </better-todo-task-list-v174>
               ` : html`<p>${this.hass?.localize("ui.panel.todo.no_lists") || "No lists found."}</p>`}
             </main>
             ${this._renderListSettings()}
@@ -4305,7 +4251,7 @@
       }
     }
 
-    customElements.define("better-todo-panel-v173", BetterTodoPanel);
+    customElements.define("better-todo-panel-v174", BetterTodoPanel);
   }
 
   // ── Registration entry point ────────────────────────────────────────────────
