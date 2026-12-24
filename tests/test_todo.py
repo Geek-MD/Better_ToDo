@@ -484,6 +484,53 @@ async def test_create_shopping_item_parses_natural_quantity_and_unit(tmp_path, m
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("tag", ['@Panadería', '@"Panaderia"', '@bakery'])
+async def test_shopping_category_tag_overrides_form_and_automatic_category(tmp_path, mock_hass, tag):
+    entity = _make_shopping_entity(tmp_path, mock_hass)
+    await entity.async_create_todo_item(TodoItem(
+        summary=f"aceitunas 250 g {tag} // Para la cena",
+        description="[quantity:1] [category:produce] [category_mode:manual]",
+    ))
+    stored = entity._calendar.todos[0]
+    details = entity.extra_state_attributes["task_details"][stored.uid]
+    assert stored.summary == "Aceitunas"
+    assert details["quantity_value"] == "250"
+    assert details["unit"] == "g"
+    assert details["category"] == "bakery"
+    assert details["category_mode"] == "manual"
+    assert details["notes"] == "Para la cena"
+
+
+@pytest.mark.asyncio
+async def test_category_tags_resolve_custom_and_renamed_labels_and_reject_unknown(tmp_path, mock_hass):
+    entity = _make_shopping_entity(tmp_path, mock_hass)
+    await entity._async_add_shopping_category("Feria local")
+    entity.rename_shopping_category("produce", "Verdulería")
+    for tag, expected in [('@feria-local', "Feria local"), ('@verduleria', "produce")]:
+        await entity.async_create_todo_item(TodoItem(summary=f"manzanas 2 kg {tag}"))
+        stored = entity._calendar.todos[-1]
+        assert entity.extra_state_attributes["task_details"][stored.uid]["category"] == expected
+    count = len(entity._calendar.todos)
+    with pytest.raises(ServiceValidationError, match="Unknown or ambiguous"):
+        await entity.async_create_todo_item(TodoItem(summary="pan @Inexistente"))
+    assert len(entity._calendar.todos) == count
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("tag", ["@frutas-y-verduras", "@FRUTAS-Y-VERDURAS", '@"Frutas y verduras"'])
+async def test_hyphenated_category_tag_resolves_to_internal_category(tmp_path, mock_hass, tag):
+    entity = _make_shopping_entity(tmp_path, mock_hass)
+    await entity.async_create_todo_item(TodoItem(summary=f"manzanas 2 kg {tag}"))
+    stored = entity._calendar.todos[0]
+    details = entity.extra_state_attributes["task_details"][stored.uid]
+    assert stored.summary == "Manzanas"
+    assert details["category"] == "produce"
+    assert details["category_mode"] == "manual"
+    assert details["quantity_value"] == "2"
+    assert details["unit"] == "kg"
+
+
+@pytest.mark.asyncio
 async def test_delete_todo_item(tmp_path: Path, mock_hass) -> None:
     """Deleting a task removes it from the entity's todo list."""
     entity = _make_entity(tmp_path, mock_hass)

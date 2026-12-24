@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.6] - 2026-12-24
+
+### Added
+
+- Assign shopping categories with quick tags such as `@conservas` or `@frutas-y-verduras`. Autocomplete inserts lowercase, accent-free names with hyphens, resolving them to the original category internally. Translated names, category IDs, renamed labels, and custom categories are supported; unknown or ambiguous categories report an error.
+- Autocomplete category tags in shopping quick entry and the creation form. Suggestions filter without case or accent differences and support click, arrow keys, Enter, and Escape.
+- Explain category tags and autocomplete in shopping contextual help in all five panel languages.
+
 ## [1.7.5] - 2026-12-16
 
 ### Added
