@@ -139,6 +139,7 @@ Hover over the **?** icon for examples. You can also tap it or activate it with 
 | Tag | Example | Effect |
 |---|---|---|
 | `#number` | `Milk #2` | Sets the shopping quantity to 2. |
+| `@category` (Shopping) | `Olives 250 g @conservas` | Assigns an existing shopping category manually. Separate words with hyphens: `Apples 2 kg @frutas-y-verduras`. |
 | `!number` | `Send report !2` | Sets task priority. 1 is highest and 5 is lowest. |
 | `+name` | `Send report +Ana` | Assigns to an active Home Assistant user. Use a username, display name, or unambiguous partial name. |
 | `*value` | `Call *tomorrow` | Sets a one-time deadline. |
@@ -147,6 +148,8 @@ Hover over the **?** icon for examples. You can also tap it or activate it with 
 | `// note` | `Milk #2 // Lactose-free` | Adds the rest of the line as a note on a task or shopping item. |
 
 Use quotes or underscores for multiword assignees and locations. If a partial name matches several people, enter the full name or username.
+
+As of **1.7.6**, typing `@` in Shopping quick entry or the product creation form offers category suggestions, including custom and renamed categories. Continue typing to filter without worrying about accents or capitalization. Select with a click or the arrow keys and **Enter**; **Esc** closes the suggestions. Press Enter again to submit the product. Autocomplete inserts a lowercase, accent-free tag with hyphens, such as `@frutas-y-verduras` for **Frutas y verduras** or `@feria-local` for **Feria local**. The original category name and internal ID are preserved. The tag takes precedence over the category selected in the form and is stored as a manual assignment. Without a category tag, normal automatic classification still applies. Unknown or ambiguous category names produce an error so you can correct the input. Category tags also work through `todo.add_item` using a category ID or a translated/custom name with hyphens; quoted names remain supported. In task lists, `@` still specifies context or location.
 
 English and Spanish weekday and interval names are supported. One-time deadlines can use values such as `*mañana`, `*tonight`, `*5days`, `*21/12/26`, or `*20:30`. Use values such as `**tuesday`, `**20:30`, or `**2weeks` for recurrence. Combine date and time when needed, as in `Sacar basura **martes *21:00`. Explicit tags take precedence over natural phrases. Put notes after the other tags.
 

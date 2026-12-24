@@ -29,7 +29,7 @@
   function _definePanel() {
     // Keep this release's tags separate from older bundles already registered
     // by Home Assistant in the same browser tab.
-    if (customElements.get("better-todo-panel-v175")) return;
+    if (customElements.get("better-todo-panel-v176")) return;
 
     const LitElement = _getLitElementBase();
     if (!LitElement) return;
@@ -434,7 +434,12 @@
         <form class="quick-entry" @submit=${(event) => _submitQuickEntry(view, event)}>
           <input name="summary" type="text" aria-label=${label} placeholder=${label}
             autocomplete="off" enterkeyhint="done"
+            @input=${(event) => view._completeCategory?.(event)}
+            @click=${(event) => view._completeCategory?.(event)}
+            @keydown=${(event) => view._categoryKeydown?.(event)}
+            @blur=${() => view._closeCategoryCompletion?.()}
             required ?disabled=${unavailable} ?readonly=${pending}>
+          ${view._renderCategoryCompletion?.("quick") || ""}
           ${_quickTagHelp(view.hass, "quick-entry-help", help)}
           <button type="submit" hidden>${label}</button>
           <button type="button" class="board-button primary" aria-haspopup="dialog"
@@ -912,31 +917,31 @@
       en: {
         help: "Quick tag help",
         task: "Natural: tomorrow at 21:00 · every Monday · Monday Wednesday and Friday. Tags: !2 priority · +Ana assignee · *tomorrow due · **tuesday repeat · @Office location · // note",
-        shopping: "Natural: olives 250 g. Tags: #2 quantity · // note",
+        shopping: 'Natural: olives 250 g. Tags: #2 quantity · @fruit-and-vegetables category · // note. Type @ for suggestions; arrows + Enter select, Esc closes.',
         priority: "Priority", noPriority: "No priority", highest: "highest", lowest: "lowest",
       },
       es: {
         help: "Ayuda de tags rápidos",
         task: "Natural: mañana a las 21:00 · todos los lunes · lunes miércoles y viernes. Tags: !2 prioridad · +Edison responsable · *mañana vencimiento · **martes repetición · @Oficina ubicación · // nota",
-        shopping: "Natural: aceitunas 250 g. Añade #2 para la cantidad o // seguido de una nota",
+        shopping: 'Natural: aceitunas 250 g. Añade #2 para la cantidad, @conservas o @frutas-y-verduras para la categoría, o // seguido de una nota. Escribe @ para ver sugerencias; flechas y Enter seleccionan, Esc cierra.',
         priority: "Prioridad", noPriority: "Sin prioridad", highest: "máxima", lowest: "mínima",
       },
       de: {
         help: "Hilfe zu Schnell-Tags",
         task: "!2 Priorität · +Ana Zuweisung · *tomorrow fällig · **tuesday Wiederholung · @Büro Ort · // Notiz",
-        shopping: "#2 legt die Menge fest. // leitet eine Notiz ein.",
+        shopping: '#2 Menge · @obst-und-gemuse Kategorie · // Notiz. @ zeigt Vorschläge; Pfeiltasten + Enter wählen, Esc schließt.',
         priority: "Priorität", noPriority: "Keine Priorität", highest: "höchste", lowest: "niedrigste",
       },
       fr: {
         help: "Aide sur les tags rapides",
         task: "!2 priorité · +Ana responsable · *tomorrow échéance · **tuesday répétition · @Bureau lieu · // note",
-        shopping: "Ajoutez #2 pour la quantité ou // suivi d’une note",
+        shopping: '#2 quantité · @fruits-et-legumes catégorie · // note. @ affiche les suggestions ; flèches + Entrée sélectionnent, Échap ferme.',
         priority: "Priorité", noPriority: "Sans priorité", highest: "maximale", lowest: "minimale",
       },
       pt: {
         help: "Ajuda de tags rápidas",
         task: "!2 prioridade · +Ana responsável · *tomorrow prazo · **tuesday repetição · @Escritório local · // nota",
-        shopping: "Adicione #2 para a quantidade ou // seguido de uma nota",
+        shopping: '#2 quantidade · @frutas-e-legumes categoria · // nota. @ mostra sugestões; setas + Enter selecionam, Esc fecha.',
         priority: "Prioridade", noPriority: "Sem prioridade", highest: "máxima", lowest: "mínima",
       },
     };
@@ -1797,7 +1802,7 @@
       }
     }
 
-    customElements.define("better-todo-task-dialog-v175", BetterTodoTaskDialog);
+    customElements.define("better-todo-task-dialog-v176", BetterTodoTaskDialog);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoTaskList
@@ -1994,7 +1999,7 @@
       }
 
       _dialog() {
-        return this.shadowRoot?.querySelector("better-todo-task-dialog-v175");
+        return this.shadowRoot?.querySelector("better-todo-task-dialog-v176");
       }
 
       _openCreate() {
@@ -2230,14 +2235,14 @@
               : html`<p role="status">${this._itemsError ? _boardText(this.hass)[9] : loading}</p>`)
             : (this._card || html`<p role="status">${loading}</p>`)}
           ${this._actionError ? html`<p role="alert">${this._actionError}</p>` : ""}
-          <better-todo-task-dialog-v175
+          <better-todo-task-dialog-v176
             .hass=${this.hass}
             .entityId=${this.entityId}
             .supportsAssignment=${own}
             .users=${this._users}
             .usersError=${this._usersError}
             @item-saved=${() => this._fetchItems()}
-          ></better-todo-task-dialog-v175>
+          ></better-todo-task-dialog-v176>
         `;
       }
 
@@ -2298,7 +2303,7 @@
       }
     }
 
-    customElements.define("better-todo-task-list-v175", BetterTodoTaskList);
+    customElements.define("better-todo-task-list-v176", BetterTodoTaskList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoShoppingList
@@ -2313,6 +2318,7 @@
           completionPreferences: { attribute: false },
           canConfigure: { type: Boolean },
           _actionError: { state: true },
+          _categoryCompletion: { state: true },
           _quickEntryError: { state: true },
           _itemsError: { state: true },
           _addError: { state: true },
@@ -2516,7 +2522,98 @@
         }
       }
 
+      _closeCategoryCompletion() {
+        const input = this._categoryCompletion?.input;
+        if (input) {
+          input.setAttribute("aria-expanded", "false");
+          input.removeAttribute("aria-activedescendant");
+        }
+        this._categoryCompletion = null;
+      }
+
+      _completeCategory(event) {
+        this._closeCategoryCompletion();
+        const input = event.currentTarget;
+        const caret = input.selectionStart ?? input.value.length;
+        const before = input.value.slice(0, caret);
+        // Notes are prose: never offer categories inside // notes.
+        if (/(?:^|\s)\/\//.test(before)) return;
+        const match = /(?:^|\s)@(?:"([^"]*)|([^\s"@]*))$/.exec(before);
+        if (!match) return;
+        const normalize = (text) => this._categoryTag(text);
+        const query = normalize(match[1] ?? match[2]);
+        const attrs = this.hass?.states[this.entityId]?.attributes || {};
+        const translations = _shoppingText(this.hass).categories;
+        const options = (attrs.shopping_categories || Object.keys(translations)).map((id) => ({
+          id, label: attrs.shopping_category_labels?.[id] ?? translations[id] ?? id,
+        })).filter(({ id, label }) => normalize(label).includes(query) || normalize(id).includes(query));
+        if (!options.length) return;
+        const start = before.lastIndexOf("@");
+        const suffix = input.value.slice(caret);
+        const tail = match[1] !== undefined ? /^[^"]*"?/.exec(suffix)[0] : /^[^\s]*/.exec(suffix)[0];
+        const context = input.closest(".shopping-create") ? "dialog" : "quick";
+        this._categoryCompletion = { input, start, end: caret + tail.length, options, index: 0, context };
+        input.setAttribute("role", "combobox");
+        input.setAttribute("aria-autocomplete", "list");
+        input.setAttribute("aria-expanded", "true");
+        input.setAttribute("aria-controls", `category-options-${context}`);
+        input.setAttribute("aria-activedescendant", `category-option-${context}-0`);
+      }
+
+      _categoryTag(label) {
+        return label.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()
+          .replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "");
+      }
+
+      _chooseCategory(index) {
+        const state = this._categoryCompletion;
+        if (!state) return;
+        const { input, start, end, options } = state;
+        const tag = `@${this._categoryTag(options[index].label)}`;
+        const suffix = input.value.slice(end);
+        input.value = input.value.slice(0, start) + tag + (suffix.startsWith(" ") ? suffix : ` ${suffix}`);
+        const caret = start + tag.length + 1;
+        this._closeCategoryCompletion();
+        input.focus();
+        input.setSelectionRange(caret, caret);
+      }
+
+      _categoryKeydown(event) {
+        const state = this._categoryCompletion;
+        if (!state) return;
+        if (["ArrowDown", "ArrowUp"].includes(event.key)) {
+          event.preventDefault();
+          const step = event.key === "ArrowDown" ? 1 : -1;
+          const index = (state.index + step + state.options.length) % state.options.length;
+          this._categoryCompletion = { ...state, index };
+          state.input.setAttribute("aria-activedescendant", `category-option-${state.context}-${index}`);
+        } else if (event.key === "Enter") {
+          event.preventDefault();
+          event.stopPropagation();
+          this._chooseCategory(state.index);
+        } else if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          this._closeCategoryCompletion();
+        } else if (event.key === "Tab") {
+          this._closeCategoryCompletion();
+        }
+      }
+
+      _renderCategoryCompletion(context) {
+        const state = this._categoryCompletion;
+        if (!state || state.context !== context) return "";
+        return html`<div class="category-options" role="listbox" id=${`category-options-${context}`}
+          aria-label=${_shoppingText(this.hass).category}>
+          ${state.options.map((option, index) => html`<button type="button" role="option"
+            id=${`category-option-${context}-${index}`} aria-selected=${index === state.index ? "true" : "false"}
+            tabindex="-1" @mousedown=${(event) => event.preventDefault()}
+            @click=${() => this._chooseCategory(index)}>${option.label}</button>`)}
+        </div>`;
+      }
+
       _showAdd() {
+        this._closeCategoryCompletion();
         this._editingCategories = false;
         this._addError = "";
         const dialog = this.shadowRoot.querySelector(".shopping-create");
@@ -2525,6 +2622,7 @@
       }
 
       _closeAdd() {
+        this._closeCategoryCompletion();
         this.shadowRoot?.querySelector(".shopping-create")?.close();
       }
 
@@ -2752,7 +2850,12 @@
             <h2 id="shopping-create-title">${text.add}</h2>
             <form @submit=${this._addItem}>
               <div class="quick-tag-field">
-                <label>${text.product}<input name="summary" required ?disabled=${this._saving}></label>
+                <label>${text.product}<input name="summary" required ?disabled=${this._saving}
+                  @input=${(event) => this._completeCategory(event)}
+                  @click=${(event) => this._completeCategory(event)}
+                  @keydown=${(event) => this._categoryKeydown(event)}
+                  @blur=${() => this._closeCategoryCompletion()}></label>
+                ${this._renderCategoryCompletion("dialog")}
                 ${_quickTagHelp(this.hass, "shopping-create-help", _quickTagText(this.hass).shopping)}
               </div>
               <div class="shopping-amount">
@@ -2971,6 +3074,11 @@
       static get styles() {
         return [_boardStyles, _quickTagHelpStyles, css`
           :host { container: shopping-list / inline-size; }
+          .category-options { grid-column: 1 / -1; display: grid; max-height: 12rem; overflow: auto;
+            border: 1px solid var(--bt-border); border-radius: 8px; background: var(--bt-surface); }
+          .category-options button { text-align: start; padding: 8px; border: 0;
+            background: transparent; color: var(--primary-text-color); cursor: pointer; }
+          .category-options button[aria-selected="true"] { background: var(--secondary-background-color); }
           .shopping-categories {
             --category-columns: 1;
             display: grid;
@@ -3056,7 +3164,7 @@
       }
     }
 
-    customElements.define("better-todo-shopping-list-v175", BetterTodoShoppingList);
+    customElements.define("better-todo-shopping-list-v176", BetterTodoShoppingList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoPanel
@@ -4137,17 +4245,17 @@
             <main class="workspace">
               ${this._preferencesError ? html`<p role="alert">${this._preferencesError}</p>` : ""}
               ${this._selectedEntityId ? isShopping ? html`
-                <better-todo-shopping-list-v175 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-shopping-list-v176 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   .completionPreferences=${this._completionPreferences}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-shopping-list-v175>
+                </better-todo-shopping-list-v176>
               ` : html`
-                <better-todo-task-list-v175 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-task-list-v176 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   .completionPreferences=${this._completionPreferences}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-task-list-v175>
+                </better-todo-task-list-v176>
               ` : html`<p>${this.hass?.localize("ui.panel.todo.no_lists") || "No lists found."}</p>`}
             </main>
             ${this._renderListSettings()}
@@ -4404,7 +4512,7 @@
       }
     }
 
-    customElements.define("better-todo-panel-v175", BetterTodoPanel);
+    customElements.define("better-todo-panel-v176", BetterTodoPanel);
   }
 
   // ── Registration entry point ────────────────────────────────────────────────

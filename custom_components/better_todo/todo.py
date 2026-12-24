@@ -102,7 +102,7 @@ _RECURRENCE_ORIGIN_PREFIX = "better-todo-recurrence-origin:"
 
 _QUICK_TAG_RE = re.compile(
     r'(?<!\S)(?:(?P<note>//)|(?P<tag>\*\*|[*!#+@])'
-    r'(?:"(?P<quoted>[^"]+)"(?=\s|$)|(?P<value>[^"\s]\S*)))'
+    r'(?:"(?P<quoted>(?:\\.|[^"\\])+)"(?=\s|$)|(?P<value>[^"\s]\S*)))'
 )
 _QUICK_NUMBER_RE = re.compile(r"\d+(?:[.,]\d+)?")
 _SHOPPING_TITLE_QUANTITY_RE = re.compile(r"(.+) \((\d+(?:[.,]\d+)?(?:\s*/\s*\d+)?)\)")
@@ -151,6 +151,7 @@ class _QuickTags:
     summary: str
     quantity: str | None = None
     unit: str | None = None
+    category: str | None = None
     priority: int | None = None
     assignee: str | None = None
     location: str | None = None
@@ -158,6 +159,33 @@ class _QuickTags:
     due: datetime.date | datetime.datetime | None = None
     rrule: str | None = None
 
+
+# Built-in category names accepted by quick tags in every panel language.
+_QUICK_CATEGORY_LABELS: dict[str, tuple[str, ...]] = {
+    "produce": ("Fruit and vegetables", "Frutas y verduras", "Obst und Gemüse", "Fruits et légumes", "Frutas e legumes",),
+    "bakery": ("Bakery", "Panadería", "Bäckerei", "Boulangerie", "Padaria",),
+    "meat_seafood": ("Meat", "Carnes", "Fleisch", "Viandes", "Carnes",),
+    "seafood": ("Seafood", "Pescados y mariscos", "Fisch und Meeresfrüchte", "Poissons et fruits de mer", "Peixes e frutos do mar",),
+    "deli": ("Deli and prepared foods", "Fiambres y comidas preparadas", "Feinkost und Fertiggerichte", "Charcuterie et plats préparés", "Frios e pratos prontos",),
+    "plant_based": ("Plant-based", "Productos vegetales", "Pflanzliche Produkte", "Produits végétaux", "Produtos vegetais",),
+    "grains_legumes": ("Grains and legumes", "Cereales y legumbres", "Getreide und Hülsenfrüchte", "Céréales et légumineuses", "Grãos e leguminosas",),
+    "canned_jarred": ("Canned and jarred foods", "Conservas", "Konserven", "Conserves", "Conservas",),
+    "condiments_spices": ("Condiments and spices", "Condimentos y especias", "Würzmittel und Gewürze", "Condiments et épices", "Condimentos e especiarias",),
+    "baking": ("Baking supplies", "Repostería", "Backzutaten", "Ingrédients de pâtisserie", "Ingredientes para confeitaria",),
+    "breakfast": ("Breakfast foods", "Desayuno", "Frühstück", "Petit-déjeuner", "Café da manhã",),
+    "snacks_sweets": ("Snacks and sweets", "Snacks y dulces", "Snacks und Süßigkeiten", "En-cas et confiseries", "Lanches e doces",),
+    "coffee_tea": ("Coffee and tea", "Café e infusiones", "Kaffee und Tee", "Café et thé", "Café e chá",),
+    "health": ("Health and supplements", "Salud y suplementos", "Gesundheit und Nahrungsergänzung", "Santé et compléments", "Saúde e suplementos",),
+    "baby": ("Baby", "Bebés", "Baby", "Bébé", "Bebês",),
+    "dairy_eggs": ("Dairy and eggs", "Lácteos y huevos", "Milchprodukte und Eier", "Produits laitiers et œufs", "Laticínios e ovos",),
+    "pantry": ("Pantry", "Despensa", "Vorrat", "Épicerie", "Despensa",),
+    "frozen": ("Frozen foods", "Congelados", "Tiefkühlkost", "Surgelés", "Congelados",),
+    "beverages": ("Beverages", "Bebidas", "Getränke", "Boissons", "Bebidas",),
+    "household": ("Household", "Hogar y limpieza", "Haushalt", "Maison", "Casa e limpeza",),
+    "personal_care": ("Personal care", "Cuidado personal", "Körperpflege", "Hygiène", "Cuidados pessoais",),
+    "pets": ("Pets", "Mascotas", "Haustiere", "Animaux", "Animais",),
+    "other": ("Other", "Otros", "Sonstiges", "Autres", "Outros",),
+}
 
 def _quick_value(value: str) -> str:
     """Normalize a human quick-tag value for accent-insensitive matching."""
@@ -458,9 +486,13 @@ def _parse_quick_tags(summary: str, *, shopping: bool, now: datetime.datetime) -
             break
         tag = match.group("tag")
         quoted = match.group("quoted")
+        if quoted is not None:
+            quoted = re.sub(r'\\(["\\])', r'\1', quoted)
         value = quoted if quoted is not None else match.group("value")
         if shopping and tag == "#" and _QUICK_NUMBER_RE.fullmatch(value):
             values["quantity"] = value.replace(",", ".")
+        elif shopping and tag == "@" and value.strip():
+            values["category"] = value.strip() if quoted is not None else value.replace("_", " ")
         elif (
             not shopping and tag == "!" and re.fullmatch(r"[1-9]", value)
             and int(value) <= _MAX_PRIORITY
@@ -1933,6 +1965,26 @@ class ShoppingListTodoListEntity(BetterTodoListEntity):
             )
         self._category_labels = labels
 
+    def _resolve_quick_category(self, value: str) -> str:
+        """Resolve exact category IDs, translated names, and renamed/custom labels."""
+        def category_key(label: str) -> str:
+            return re.sub(r"[\W_]+", "-", _quick_value(label)).strip("-")
+
+        key = category_key(value)
+        matches = {
+            category for category in self.shopping_categories
+            if any(
+                category_key(label) == key
+                for label in (
+                    category, self._category_labels.get(category, category),
+                    *_QUICK_CATEGORY_LABELS.get(category, ()),
+                )
+            )
+        }
+        if len(matches) != 1:
+            raise ServiceValidationError("Unknown or ambiguous shopping category")
+        return matches.pop()
+
     def _category_for_product(self, product_name: str) -> str:
         """Use a learned correction before falling back to keyword matching."""
         normalized = _normalize_product_name(product_name)
@@ -2050,6 +2102,9 @@ class ShoppingListTodoListEntity(BetterTodoListEntity):
         if suggest_unit:
             unit = unit or _shopping_unit_for_product(summary)
         category_mode = _description_tag(item.description, DESC_TAG_CATEGORY_MODE)
+        if quick.category:
+            category = self._resolve_quick_category(quick.category)
+            category_mode = "manual"
         manual_category = (
             category if category_mode == "manual" and category in self.shopping_categories else None
         )
