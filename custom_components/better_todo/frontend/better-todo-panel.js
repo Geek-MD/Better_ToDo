@@ -29,7 +29,7 @@
   function _definePanel() {
     // Keep this release's tags separate from older bundles already registered
     // by Home Assistant in the same browser tab.
-    if (customElements.get("better-todo-panel-v177")) return;
+    if (customElements.get("better-todo-panel-v178")) return;
 
     const LitElement = _getLitElementBase();
     if (!LitElement) return;
@@ -1811,7 +1811,7 @@
       }
     }
 
-    customElements.define("better-todo-task-dialog-v177", BetterTodoTaskDialog);
+    customElements.define("better-todo-task-dialog-v178", BetterTodoTaskDialog);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoTaskList
@@ -2008,7 +2008,7 @@
       }
 
       _dialog() {
-        return this.shadowRoot?.querySelector("better-todo-task-dialog-v177");
+        return this.shadowRoot?.querySelector("better-todo-task-dialog-v178");
       }
 
       _openCreate() {
@@ -2244,14 +2244,14 @@
               : html`<p role="status">${this._itemsError ? _boardText(this.hass)[9] : loading}</p>`)
             : (this._card || html`<p role="status">${loading}</p>`)}
           ${this._actionError ? html`<p role="alert">${this._actionError}</p>` : ""}
-          <better-todo-task-dialog-v177
+          <better-todo-task-dialog-v178
             .hass=${this.hass}
             .entityId=${this.entityId}
             .supportsAssignment=${own}
             .users=${this._users}
             .usersError=${this._usersError}
             @item-saved=${() => this._fetchItems()}
-          ></better-todo-task-dialog-v177>
+          ></better-todo-task-dialog-v178>
         `;
       }
 
@@ -2312,7 +2312,7 @@
       }
     }
 
-    customElements.define("better-todo-task-list-v177", BetterTodoTaskList);
+    customElements.define("better-todo-task-list-v178", BetterTodoTaskList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoShoppingList
@@ -3177,7 +3177,7 @@
       }
     }
 
-    customElements.define("better-todo-shopping-list-v177", BetterTodoShoppingList);
+    customElements.define("better-todo-shopping-list-v178", BetterTodoShoppingList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoPanel
@@ -4258,17 +4258,17 @@
             <main class="workspace">
               ${this._preferencesError ? html`<p role="alert">${this._preferencesError}</p>` : ""}
               ${this._selectedEntityId ? isShopping ? html`
-                <better-todo-shopping-list-v177 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-shopping-list-v178 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   .completionPreferences=${this._completionPreferences}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-shopping-list-v177>
+                </better-todo-shopping-list-v178>
               ` : html`
-                <better-todo-task-list-v177 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-task-list-v178 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   .completionPreferences=${this._completionPreferences}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-task-list-v177>
+                </better-todo-task-list-v178>
               ` : html`<p>${this.hass?.localize("ui.panel.todo.no_lists") || "No lists found."}</p>`}
             </main>
             ${this._renderListSettings()}
@@ -4525,7 +4525,7 @@
       }
     }
 
-    customElements.define("better-todo-panel-v177", BetterTodoPanel);
+    customElements.define("better-todo-panel-v178", BetterTodoPanel);
   }
 
   // ── Registration entry point ────────────────────────────────────────────────

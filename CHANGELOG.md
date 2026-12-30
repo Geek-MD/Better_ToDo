@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.8] - 2026-12-30
+
+### Changed
+
+- Start replenishment suggestions after two completed purchases on distinct dates instead of three.
+- Adjust the estimated interval with each new purchase using exponential smoothing: the latest interval and the previous estimate each contribute 50%. All distinct purchase dates in the retained one-year history contribute, with recent intervals carrying more weight.
+- Preserve calendar-month and month-end predictions, pending-product suppression, and dismissal behavior.
+
 ## [1.7.7] - 2026-12-30
 
 ### Added

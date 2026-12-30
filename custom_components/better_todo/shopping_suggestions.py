@@ -21,26 +21,33 @@ class Purchase(TypedDict):
     unit: str | None
 
 
-def _next_purchase_day(first: date, second: date, last: date) -> date | None:
-    """Project a calendar-month pattern, or a regular interval in days."""
-    dates = (first, second, last)
-    start, middle, end = (day.year * 12 + day.month - 1 for day in dates)
-    months = end - middle
-    if months > 0 and middle - start == months:
-        month_ends = [monthrange(day.year, day.month)[1] for day in dates]
-        anchor = max(day.day for day in dates)
-        if all(day.day == limit for day, limit in zip(dates, month_ends, strict=True)):
+def _next_purchase_day(*purchases: date) -> date | None:
+    """Learn from two distinct dates and adapt the interval with each purchase."""
+    dates = sorted(set(purchases))
+    if len(dates) < 2:
+        return None
+    last = dates[-1]
+    # Preserve recent calendar-month patterns, including month-end purchases.
+    recent = dates[-3:]
+    month_numbers = [day.year * 12 + day.month - 1 for day in recent]
+    month_intervals = [second - first for first, second in zip(month_numbers, month_numbers[1:])]
+    months = month_intervals[-1]
+    if months > 0 and all(interval == months for interval in month_intervals):
+        end = month_numbers[-1]
+        month_ends = [monthrange(day.year, day.month)[1] for day in recent]
+        anchor = max(day.day for day in recent)
+        if all(day.day == limit for day, limit in zip(recent, month_ends, strict=True)):
             anchor = 31
-        if all(day.day == min(anchor, limit) for day, limit in zip(dates, month_ends, strict=True)):
+        if all(day.day == min(anchor, limit) for day, limit in zip(recent, month_ends, strict=True)):
             year, month_index = divmod(end + months, 12)
             month = month_index + 1
             return date(year, month, min(anchor, monthrange(year, month)[1]))
 
-    a, b = (second - first).days, (last - second).days
-    interval = round((a + b) / 2)
-    if interval < 1 or abs(a - b) > max(1, interval / 4):
-        return None
-    return last + timedelta(days=interval)
+    intervals = [(second - first).days for first, second in zip(dates, dates[1:])]
+    estimate = float(intervals[0])
+    for interval in intervals[1:]:
+        estimate = (estimate + interval) / 2
+    return last + timedelta(days=max(1, round(estimate)))
 
 
 class PurchaseHistory:
@@ -81,10 +88,11 @@ class PurchaseHistory:
                 by_product[purchase["key"]][day] = purchase
         due: list[tuple[date, Purchase]] = []
         for key, days in by_product.items():
-            if key in pending or len(days) < 3:
+            if key in pending or len(days) < 2:
                 continue
-            first, second, last = sorted(days)[-3:]
-            next_purchase = _next_purchase_day(first, second, last)
+            dates = sorted(days)
+            last = dates[-1]
+            next_purchase = _next_purchase_day(*dates)
             if next_purchase is not None and next_purchase <= today and dismissed.get(key, "") < last.isoformat():
                 due.append((next_purchase, days[last]))
         due.sort(key=lambda result: (result[0], result[1]["key"]))
