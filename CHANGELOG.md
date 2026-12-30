@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.8] - 2026-12-30
+
+### Changed
+
+- Start replenishment suggestions after two completed purchases on distinct dates instead of three.
+- Adjust the estimated interval with each new purchase using exponential smoothing: the latest interval and the previous estimate each contribute 50%. All distinct purchase dates in the retained one-year history contribute, with recent intervals carrying more weight.
+- Preserve calendar-month and month-end predictions, pending-product suppression, and dismissal behavior.
+
+## [1.7.7] - 2026-12-30
+
+### Added
+
+- Offer habitual quantity/unit edits for new products received from any compatible shopping-list import or two-way sync provider. Two completed purchases with the same quantity/unit in the retained one-year history are sufficient. Prefer the most frequent amount and resolve ties using the most recently purchased amount.
+- Show the current and proposed amounts under **Usual purchase amounts**, with accept and dismiss actions. Accepting updates the existing product without duplicating it; dismissing keeps its amount. Both choices survive restart and import retries.
+- Preserve the product name, notes, category, and external link. Hide stale proposals when the imported amount/name changes or the product is completed or removed. Existing replenishment suggestions remain separate.
+
 ## [1.7.6] - 2026-12-24
 
 ### Added
