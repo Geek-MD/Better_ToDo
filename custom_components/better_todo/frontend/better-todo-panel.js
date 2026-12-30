@@ -29,7 +29,7 @@
   function _definePanel() {
     // Keep this release's tags separate from older bundles already registered
     // by Home Assistant in the same browser tab.
-    if (customElements.get("better-todo-panel-v178")) return;
+    if (customElements.get("better-todo-panel-v179")) return;
 
     const LitElement = _getLitElementBase();
     if (!LitElement) return;
@@ -249,6 +249,10 @@
     };
     const _listSettingsText = (hass) =>
       _listSettingsTranslations[hass?.locale?.language?.split("-")[0]] || _listSettingsTranslations.en;
+    const _retentionUnitText = (hass) => ({
+      en: ["Weeks", "Unit"], es: ["Semanas", "Unidad"], de: ["Wochen", "Einheit"],
+      fr: ["Semaines", "Unité"], pt: ["Semanas", "Unidade"],
+    })[hass?.locale?.language?.split("-")[0]] || ["Weeks", "Unit"];
 
     const _externalListLabels = {
       en: ["Settings", "External lists", "Show in panel", "Visibility is saved to your Home Assistant account.", "No external lists found."],
@@ -1811,7 +1815,7 @@
       }
     }
 
-    customElements.define("better-todo-task-dialog-v178", BetterTodoTaskDialog);
+    customElements.define("better-todo-task-dialog-v179", BetterTodoTaskDialog);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoTaskList
@@ -2008,7 +2012,7 @@
       }
 
       _dialog() {
-        return this.shadowRoot?.querySelector("better-todo-task-dialog-v178");
+        return this.shadowRoot?.querySelector("better-todo-task-dialog-v179");
       }
 
       _openCreate() {
@@ -2244,14 +2248,14 @@
               : html`<p role="status">${this._itemsError ? _boardText(this.hass)[9] : loading}</p>`)
             : (this._card || html`<p role="status">${loading}</p>`)}
           ${this._actionError ? html`<p role="alert">${this._actionError}</p>` : ""}
-          <better-todo-task-dialog-v178
+          <better-todo-task-dialog-v179
             .hass=${this.hass}
             .entityId=${this.entityId}
             .supportsAssignment=${own}
             .users=${this._users}
             .usersError=${this._usersError}
             @item-saved=${() => this._fetchItems()}
-          ></better-todo-task-dialog-v178>
+          ></better-todo-task-dialog-v179>
         `;
       }
 
@@ -2312,7 +2316,7 @@
       }
     }
 
-    customElements.define("better-todo-task-list-v178", BetterTodoTaskList);
+    customElements.define("better-todo-task-list-v179", BetterTodoTaskList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoShoppingList
@@ -3177,7 +3181,7 @@
       }
     }
 
-    customElements.define("better-todo-shopping-list-v178", BetterTodoShoppingList);
+    customElements.define("better-todo-shopping-list-v179", BetterTodoShoppingList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoPanel
@@ -3845,8 +3849,9 @@
             original: result,
             name: result.name,
             enabled: result.cleanup_enabled,
-            months: result.retention_months,
-            custom: result.retention_months !== 1,
+            period: result.retention_weeks ?? result.retention_months,
+            unit: result.retention_weeks !== undefined ? "weeks" : "months",
+            custom: result.retention_weeks !== undefined || result.retention_months !== 1,
             sharedCleanup: result.shared_cleanup,
             targets: new Set(result.sync_targets || []),
             sources: new Set((result.external_lists || []).filter((list) => list.enabled)
@@ -3892,11 +3897,16 @@
         if (!current?.original || current.saving) return;
         const settings = this._syncSettingsChanges(current);
         const name = current.name.trim();
-        const months = current.custom ? current.months : 1;
-        if (!name || (current.enabled && (!Number.isInteger(months) || months < 1))) return;
+        const period = current.custom ? current.period : 1;
+        const unit = current.custom ? current.unit : "months";
+        if (!name || (current.enabled && (!Number.isInteger(period) || period < 1))) return;
         if (name !== current.original.name) settings.name = name;
         if (current.enabled !== current.original.cleanup_enabled) settings.cleanup_enabled = current.enabled;
-        if (current.enabled && months !== current.original.retention_months) settings.retention_months = months;
+        const originalUnit = current.original.retention_weeks !== undefined ? "weeks" : "months";
+        const originalPeriod = current.original.retention_weeks ?? current.original.retention_months;
+        if (current.enabled && (unit !== originalUnit || period !== originalPeriod)) {
+          settings[unit === "weeks" ? "retention_weeks" : "retention_months"] = period;
+        }
         if (!Object.keys(settings).length) {
           this._closeListSettings();
           return;
@@ -3917,6 +3927,7 @@
 
       _renderListSettings() {
         const [title, name, cleanup, retention, defaultPeriod, customPeriod, months, shared] = _listSettingsText(this.hass);
+        const [weeks, unitLabel] = _retentionUnitText(this.hass);
         const current = this._listSettings;
         const L = (key, fallback) => this.hass?.localize(key) || fallback;
         const language = this.hass?.locale?.language?.split("-")[0];
@@ -3978,15 +3989,23 @@
                     ${current.enabled ? html`
                       <label for="better-todo-list-retention">${retention}</label>
                       <select id="better-todo-list-retention" .value=${current.custom ? "custom" : "default"}
-                        @change=${(event) => { this._listSettings = { ...current, custom: event.target.value === "custom" }; }}>
+                        @change=${(event) => { this._listSettings = {
+                          ...current, custom: event.target.value === "custom", period: 1, unit: "weeks",
+                        }; }}>
                         <option value="default">${defaultPeriod}</option>
                         <option value="custom">${customPeriod}</option>
                       </select>
                       ${current.custom ? html`
-                        <label for="better-todo-list-months">${months}</label>
-                        <input id="better-todo-list-months" type="number" min="1" step="1" required
-                          .value=${Number.isNaN(current.months) ? "" : String(current.months)}
-                          @input=${(event) => { this._listSettings = { ...current, months: event.target.valueAsNumber }; }}>
+                        <label for="better-todo-list-period">${retention}</label>
+                        <input id="better-todo-list-period" type="number" min="1" step="1" required
+                          .value=${Number.isNaN(current.period) ? "" : String(current.period)}
+                          @input=${(event) => { this._listSettings = { ...current, period: event.target.valueAsNumber }; }}>
+                        <label for="better-todo-list-unit">${unitLabel}</label>
+                        <select id="better-todo-list-unit" .value=${current.unit}
+                          @change=${(event) => { this._listSettings = { ...current, unit: event.target.value }; }}>
+                          <option value="weeks">${weeks}</option>
+                          <option value="months">${months}</option>
+                        </select>
                       ` : ""}
                     ` : ""}
                     ${current.sharedCleanup ? html`<p class="settings-help">${shared}</p>` : ""}
@@ -4258,17 +4277,17 @@
             <main class="workspace">
               ${this._preferencesError ? html`<p role="alert">${this._preferencesError}</p>` : ""}
               ${this._selectedEntityId ? isShopping ? html`
-                <better-todo-shopping-list-v178 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-shopping-list-v179 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   .completionPreferences=${this._completionPreferences}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-shopping-list-v178>
+                </better-todo-shopping-list-v179>
               ` : html`
-                <better-todo-task-list-v178 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-task-list-v179 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   .completionPreferences=${this._completionPreferences}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-task-list-v178>
+                </better-todo-task-list-v179>
               ` : html`<p>${this.hass?.localize("ui.panel.todo.no_lists") || "No lists found."}</p>`}
             </main>
             ${this._renderListSettings()}
@@ -4525,7 +4544,7 @@
       }
     }
 
-    customElements.define("better-todo-panel-v178", BetterTodoPanel);
+    customElements.define("better-todo-panel-v179", BetterTodoPanel);
   }
 
   // ── Registration entry point ────────────────────────────────────────────────
