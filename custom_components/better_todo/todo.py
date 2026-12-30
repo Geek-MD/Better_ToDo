@@ -70,6 +70,7 @@ from .const import (
     ATTR_UNIT,
     CONF_COMPLETED_CLEANUP_ENABLED,
     CONF_COMPLETED_RETENTION_MONTHS,
+    CONF_COMPLETED_RETENTION_WEEKS,
     CONF_SHOPPING_CATEGORY_LABELS,
     CONF_SHOPPING_CATEGORY_OVERRIDES,
     CONF_SHOPPING_CUSTOM_CATEGORIES,
@@ -715,12 +716,15 @@ def _shopping_unit_for_product(product_name: str) -> str:
 
 
 def _completion_expired(
-    completed: datetime.datetime, now: datetime.datetime, zone: datetime.tzinfo, months: int
+    completed: datetime.datetime, now: datetime.datetime, zone: datetime.tzinfo, months: int,
+    *, weeks: int | None = None,
 ) -> bool:
-    """Check whether the configured calendar-month retention has elapsed."""
+    """Check retention in local calendar months or seven-day weeks."""
     if completed.tzinfo is None:
         completed = completed.replace(tzinfo=datetime.UTC)
     local = completed.astimezone(zone)
+    if weeks is not None:
+        return (now.astimezone(zone) - local).total_seconds() > weeks * 7 * 24 * 60 * 60
     year, month_index = divmod(local.year * 12 + local.month - 1 + months, 12)
     if year > datetime.MAXYEAR:
         return False
@@ -1211,7 +1215,10 @@ class BetterTodoListEntity(TodoListEntity):
                 if not (
                     todo.status == TodoStatus.COMPLETED
                     and todo.completed is not None
-                    and _completion_expired(todo.completed, now, zone, retention)
+                    and _completion_expired(
+                        todo.completed, now, zone, retention,
+                        weeks=options.get(CONF_COMPLETED_RETENTION_WEEKS),
+                    )
                     and not self._retain_completed_item(todo.uid)
                 )
             ]

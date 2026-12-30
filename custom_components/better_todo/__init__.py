@@ -20,6 +20,7 @@ from homeassistant.helpers import config_validation as cv, entity_registry as er
 from .const import (
     CONF_COMPLETED_CLEANUP_ENABLED,
     CONF_COMPLETED_RETENTION_MONTHS,
+    CONF_COMPLETED_RETENTION_WEEKS,
     CONF_SHOPPING_SYNC_SOURCES,
     CONF_SHOPPING_SYNC_TARGETS,
     CONF_STORAGE_KEY,
@@ -209,7 +210,8 @@ async def _async_assignees(
     vol.Optional("settings"): {
         vol.Optional("name"): vol.All(str, str.strip, vol.Length(min=1)),
         vol.Optional("cleanup_enabled"): bool,
-        vol.Optional("retention_months"): vol.All(int, vol.Range(min=1), vol.Coerce(int)),
+        vol.Exclusive("retention_months", "retention"): vol.All(int, vol.Range(min=1), vol.Coerce(int)),
+        vol.Exclusive("retention_weeks", "retention"): vol.All(int, vol.Range(min=1), vol.Coerce(int)),
         vol.Optional(CONF_SHOPPING_SYNC_SOURCES): [cv.entity_id],
         vol.Optional("sync_targets"): [str],
     },
@@ -342,6 +344,9 @@ def _async_list_settings(
             options[CONF_COMPLETED_CLEANUP_ENABLED] = settings["cleanup_enabled"]
         if "retention_months" in settings:
             options[CONF_COMPLETED_RETENTION_MONTHS] = settings["retention_months"]
+            options.pop(CONF_COMPLETED_RETENTION_WEEKS, None)
+        if "retention_weeks" in settings:
+            options[CONF_COMPLETED_RETENTION_WEEKS] = settings["retention_weeks"]
 
         changes: dict[str, Any] = {"options": options}
         if "name" in settings and settings["name"] != name:
@@ -369,6 +374,8 @@ def _async_list_settings(
         ),
         "shared_cleanup": shopping,
     }
+    if CONF_COMPLETED_RETENTION_WEEKS in options:
+        result["retention_weeks"] = options[CONF_COMPLETED_RETENTION_WEEKS]
     enabled = set(options.get(CONF_SHOPPING_SYNC_SOURCES, [])) if shopping else set()
     targets = set(options.get(target_option, []))
     other_kind = "tasks" if shopping else "shopping"
@@ -429,7 +436,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     await panel_custom.async_register_panel(
         hass,
         frontend_url_path="better-todo",
-        webcomponent_name="better-todo-panel-v178",
+        webcomponent_name="better-todo-panel-v179",
         sidebar_title="Better ToDo",
         sidebar_icon="better-todo:logo",
         require_admin=False,

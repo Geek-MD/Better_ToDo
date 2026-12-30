@@ -19,6 +19,7 @@ from custom_components.better_todo.const import (
     ATTR_NOTES,
     CONF_COMPLETED_CLEANUP_ENABLED,
     CONF_COMPLETED_RETENTION_MONTHS,
+    CONF_COMPLETED_RETENTION_WEEKS,
     CONF_SHOPPING_CATEGORY_LABELS,
     CONF_SHOPPING_CATEGORY_OVERRIDES,
     CONF_SHOPPING_CUSTOM_CATEGORIES,
@@ -684,6 +685,42 @@ async def test_completed_task_cleanup_runs_at_startup_and_daily(tmp_path, mock_h
     assert [item.uid for item in entity._attr_todo_items] == ["legacy", "open"]
     restored = IcsCalendarStream.calendar_from_ics(await entity._store.async_load())
     assert [item.uid for item in restored.todos] == ["legacy", "open"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("shopping", [False, True])
+async def test_weekly_retention_cleans_completed_items_and_updates_list_totals(tmp_path, mock_hass, shopping):
+    entry = SimpleNamespace(options={CONF_COMPLETED_RETENTION_MONTHS: 2, CONF_COMPLETED_RETENTION_WEEKS: 2})
+    entity = _make_shopping_entity(tmp_path, mock_hass, entry) if shopping else _make_entity(tmp_path, mock_hass)
+    entity._config_entry = entry
+    now = datetime.datetime(2026, 12, 30, 12, tzinfo=datetime.UTC)
+    for uid, days, status in [
+        ("old", 15, TodoItemStatus.COMPLETED),
+        ("boundary", 14, TodoItemStatus.COMPLETED),
+        ("recent", 13, TodoItemStatus.COMPLETED),
+        ("open", 20, TodoItemStatus.NEEDS_ACTION),
+    ]:
+        todo = _ha_item_to_ical(TodoItem(uid=uid, summary=uid, status=status))
+        todo.completed = now - datetime.timedelta(days=days)
+        entity._calendar.todos.append(todo)
+    await entity.async_update()
+    assert len(entity._attr_todo_items) == 4
+    await entity._async_cleanup_completed(now)
+    assert [item.uid for item in entity._attr_todo_items] == ["boundary", "recent", "open"]
+    await entity._async_cleanup_completed(now + datetime.timedelta(seconds=1))
+    assert [item.uid for item in entity._attr_todo_items] == ["recent", "open"]
+    restored = IcsCalendarStream.calendar_from_ics(await entity._store.async_load())
+    assert [todo.uid for todo in restored.todos] == ["recent", "open"]
+
+
+def test_weekly_retention_keeps_local_wall_time_across_daylight_saving():
+    from zoneinfo import ZoneInfo
+    from custom_components.better_todo.todo import _completion_expired
+    zone = ZoneInfo("America/New_York")
+    completed = datetime.datetime(2026, 3, 1, 12, tzinfo=zone)
+    boundary = datetime.datetime(2026, 3, 8, 12, tzinfo=zone).astimezone(datetime.UTC)
+    assert not _completion_expired(completed, boundary, zone, 1, weeks=1)
+    assert _completion_expired(completed, boundary + datetime.timedelta(seconds=1), zone, 1, weeks=1)
 
 
 @pytest.mark.asyncio

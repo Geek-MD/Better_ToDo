@@ -11,6 +11,7 @@ import pytest
 from custom_components.better_todo.const import (
     CONF_COMPLETED_CLEANUP_ENABLED,
     CONF_COMPLETED_RETENTION_MONTHS,
+    CONF_COMPLETED_RETENTION_WEEKS,
     CONF_SHOPPING_SYNC_SOURCES,
     CONF_STORAGE_KEY,
     CONF_TODO_LIST_NAME,
@@ -54,7 +55,7 @@ async def test_async_setup_registers_static_path_and_panel(mock_hass):
     # Panel registered
     mock_register.assert_called_once()
     kwargs = mock_register.call_args.kwargs
-    assert kwargs["webcomponent_name"] == "better-todo-panel-v178"
+    assert kwargs["webcomponent_name"] == "better-todo-panel-v179"
     assert kwargs["frontend_url_path"] == "better-todo"
     assert kwargs["sidebar_title"] == "Better ToDo"
     assert kwargs["sidebar_icon"] == "better-todo:logo"
@@ -161,6 +162,21 @@ def test_list_settings_rename_and_update_cleanup(mock_hass, monkeypatch):
         entry, options={CONF_COMPLETED_RETENTION_MONTHS: 3},
     )
     assert connection.send_result.call_args.args[1]["shared_cleanup"] is True
+
+    mock_hass.config_entries.async_update_entry.reset_mock()
+    _async_list_settings(mock_hass, connection, {**msg, "settings": {"retention_weeks": 2}})
+    mock_hass.config_entries.async_update_entry.assert_called_once_with(
+        entry, options={CONF_COMPLETED_RETENTION_MONTHS: 2, CONF_COMPLETED_RETENTION_WEEKS: 2},
+    )
+    entry.options = {CONF_COMPLETED_RETENTION_MONTHS: 2, CONF_COMPLETED_RETENTION_WEEKS: 2}
+    _async_list_settings(mock_hass, connection, msg)
+    assert connection.send_result.call_args.args[1]["retention_weeks"] == 2
+    mock_hass.config_entries.async_update_entry.reset_mock()
+    _async_list_settings(mock_hass, connection, {**msg, "settings": {"retention_months": 1}})
+    mock_hass.config_entries.async_update_entry.assert_called_once_with(
+        entry, options={CONF_COMPLETED_RETENTION_MONTHS: 1},
+    )
+    assert "retention_weeks" not in connection.send_result.call_args.args[1]
 
     entity.platform = "local_todo"
     _async_list_settings(mock_hass, connection, {**msg, "settings": {"name": "Invalid"}})
