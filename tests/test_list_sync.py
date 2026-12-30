@@ -12,6 +12,7 @@ from custom_components.better_todo.const import (
     CONF_TASK_SYNC_TARGETS,
 )
 from custom_components.better_todo.list_sync import ListSync, dt_util, er
+from custom_components.better_todo.shopping_suggestions import PurchaseHistory
 from custom_components.better_todo.store import BetterTodoListStore
 from custom_components.better_todo.todo import (
     _EMPTY_ICS,
@@ -91,6 +92,45 @@ def linked_lists(tmp_path, mock_hass, monkeypatch):
         return local, sync
 
     return restart, destinations, remote, writes, interrupted
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("source", "direct"), [
+    ("todo.amazon", False), ("todo.amazon", True), ("todo.apple", False),
+])
+async def test_two_way_import_amount_review_preserves_links_and_updates_existing_remote(
+    linked_lists, tmp_path, source, direct,
+):
+    restart, destinations, remote, writes, _ = linked_lists
+    if direct:
+        destinations["amazon-id"].platform = "better_todo"
+        destinations["amazon-id"].unique_id = "alexa_direct:shop:entry:list"
+    local, sync = await restart(shopping=True)
+    if direct:
+        sync._hass.config_entries.async_entries.return_value = []
+    local._purchase_history = PurchaseHistory(BetterTodoListStore(local.hass, tmp_path / "history.json"))
+    today = datetime.now(UTC).date()
+    await local._purchase_history.async_refresh(today, {
+        str(day): {"key": "leche", "summary": "Leche", "day": (today - timedelta(days=day)).isoformat(),
+                   "quantity": "2", "unit": "L"}
+        for day in (1, 2)
+    }, set(), set())
+    remote[source]["milk"] = {"uid": "milk", "summary": "Leche", "status": "needs_action"}
+    local._list_sync = sync
+    await sync._async_run(NOW)
+    [suggestion] = local.extra_state_attributes["shopping_edit_suggestions"]
+    uid = suggestion["uid"]
+    count = len(local.sync_items())
+    await local._async_resolve_shopping_suggestion(suggestion["id"], True)
+    writes.clear()
+    await sync._async_run(NOW)
+    await sync._async_run(NOW)
+    assert len(local.sync_items()) == count
+    assert uid in local.sync_items()
+    assert len(remote[source]) == 1
+    assert remote[source]["milk"]["summary"] == "Leche (2)"
+    assert not any(service == "add_item" and data["entity_id"] == source for service, data in writes)
+    assert local.extra_state_attributes["shopping_edit_suggestions"] == []
 
 
 @pytest.mark.asyncio

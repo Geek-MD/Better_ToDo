@@ -4,6 +4,7 @@ from __future__ import annotations
 from calendar import monthrange
 from collections import defaultdict
 from datetime import date, timedelta
+from fractions import Fraction
 import json
 from typing import TypedDict
 
@@ -90,6 +91,28 @@ class PurchaseHistory:
         self.suggestions = {
             f"{purchase['key']}:{purchase['day']}": purchase for _, purchase in due
         }
+
+    def habitual_amount(self, key: str) -> tuple[str, str | None] | None:
+        """Prefer the most frequent amount seen at least twice; break ties by recency."""
+        recent = sorted(
+            (purchase for purchase in self._purchases.values() if purchase["key"] == key),
+            key=lambda purchase: purchase["day"], reverse=True,
+        )
+        counts: dict[tuple[Fraction, str], list[Purchase]] = defaultdict(list)
+        for purchase in recent:
+            try:
+                quantity = Fraction((purchase["quantity"] or "").replace(",", ".").replace(" ", ""))
+            except (ValueError, ZeroDivisionError):
+                continue
+            if quantity > 0:
+                counts[(quantity, (purchase["unit"] or "").casefold())].append(purchase)
+        if counts:
+            # Insertion order is newest-first, so max keeps the most recent tie.
+            purchases = max(counts.values(), key=len)
+            if len(purchases) >= 2:
+                latest = purchases[0]
+                return latest["quantity"] or "", latest["unit"]
+        return None
 
     async def async_dismiss(self, suggestion_id: str) -> None:
         """Suppress this cycle until there is a newer completed purchase."""

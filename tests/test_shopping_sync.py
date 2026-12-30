@@ -11,12 +11,36 @@ from ical.calendar_stream import IcsCalendarStream
 
 from custom_components.better_todo.const import CONF_SHOPPING_SYNC_SOURCES
 from custom_components.better_todo.shopping_sync import ShoppingSync, er
+from custom_components.better_todo.shopping_suggestions import PurchaseHistory
 from custom_components.better_todo.store import BetterTodoListStore
 from custom_components.better_todo.todo import _EMPTY_ICS, ShoppingListTodoListEntity
 from homeassistant.components.todo import TodoItemStatus, TodoListEntityFeature
 from homeassistant.exceptions import HomeAssistantError
 
 NOW = datetime(2026, 12, 2, tzinfo=UTC)
+
+
+@pytest.mark.asyncio
+async def test_all_import_sources_offer_amount_review_without_duplicates(shopping_sync, tmp_path):
+    restart, _, _, _, hass = shopping_sync
+    local, sync = await restart()
+    local._purchase_history = PurchaseHistory(BetterTodoListStore(hass, tmp_path / "history.json"))
+    today = datetime.now(UTC).date()
+    from datetime import timedelta
+    await local._purchase_history.async_refresh(today, {
+        str(day): {"key": "leche", "summary": "Leche", "day": (today - timedelta(days=day)).isoformat(),
+                   "quantity": "2", "unit": "L"}
+        for day in (1, 2, 3)
+    }, set(), set())
+    await sync._async_run(NOW)
+    suggestions = local.extra_state_attributes["shopping_edit_suggestions"]
+    assert len(suggestions) == 2  # Both Alexa Devices and Bring use the same import path.
+    assert len(local.sync_items()) == 2
+    await local._async_resolve_shopping_suggestion(suggestions[0]["id"], True)
+    await local._async_resolve_shopping_suggestion(suggestions[1]["id"], False)
+    await sync._async_run(NOW)
+    assert len(local.sync_items()) == 2
+    assert local.extra_state_attributes["shopping_edit_suggestions"] == []
 
 
 @pytest.fixture

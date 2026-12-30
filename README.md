@@ -26,6 +26,10 @@ Add a product, give it a quantity, and Better ToDo places it under a shopping ca
 
 As you check off purchases, Better ToDo looks for patterns in the days you bought each product. Milk might come back every few days, while detergent might come back every month. When a product is due, it appears under **Suggestions**, just below the progress meter. Tap **✓** to add it with its last quantity and unit, or tap **×** and confirm to skip this purchase cycle. Only accepted suggestions become regular shopping items and can sync to linked lists.
 
+Starting with **1.7.7**, new products received from any compatible external shopping list—through **Import purchases** or **Two-way sync**—can also appear under **Usual purchase amounts**. Better ToDo matches the product name without case or accent differences and compares its current amount with your recorded purchase history. Two completed purchases with the same quantity/unit within the retained year are sufficient. When several amounts repeat, it uses the most frequent; ties are resolved using the most recent purchase. Different units are not converted. For example, an imported **Uno al día** can suggest **1 u → 2 u** if you have bought two units at least twice.
+
+Select **✓** to apply the amount to that same product, or **×** and confirm to keep the current amount. Neither action creates another product. The name, notes, category, and external-list link are preserved, and your choice survives restarts and sync retries. A proposal disappears if you edit the imported name or amount, complete the product, or delete it. Accepted edits follow the linked list's existing sync capabilities; import-only sources remain import-only. These edit suggestions are separate from reminders to buy a product again.
+
 ### Keep using Alexa and the lists you already have
 
 Link a writable Home Assistant to-do list to Better ToDo and add, rename, or check off items from either side. Version **1.7.0** gives Alexa users two ways to connect. Use **Alexa Devices** if it’s already set up, or connect Amazon directly from Better ToDo for the built-in Shopping and To-do lists.
@@ -163,6 +167,7 @@ Better ToDo lists are Home Assistant `todo.*` entities. Use them with the standa
 |---|---|
 | `task_recurrence` | Task UIDs mapped to recurrence rules. |
 | `task_details` | Item UIDs mapped to structured details such as quantity, unit, and category. |
+| `shopping_edit_suggestions` | Imported product UIDs with proposed habitual amounts and their current amounts; accepting edits the existing item. |
 | `task_assignees` | Task UIDs mapped to Home Assistant user IDs. |
 | `task_priorities` | Task UIDs mapped to numeric priorities. |
 | `task_locations` | Task UIDs mapped to the context or location supplied with `@`. |

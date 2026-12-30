@@ -29,7 +29,7 @@
   function _definePanel() {
     // Keep this release's tags separate from older bundles already registered
     // by Home Assistant in the same browser tab.
-    if (customElements.get("better-todo-panel-v176")) return;
+    if (customElements.get("better-todo-panel-v177")) return;
 
     const LitElement = _getLitElementBase();
     if (!LitElement) return;
@@ -228,6 +228,15 @@
     };
     const _shoppingSuggestionText = (hass) =>
       _suggestionLabels[hass?.locale?.language?.split("-")[0]] || _suggestionLabels.en;
+    const _shoppingEditSuggestionLabels = {
+      en: ["Usual purchase amounts", "Apply usual amount", "Dismiss suggestion", "Keep the current amount for this product. The product stays in your list.", "Dismiss"],
+      es: ["Cantidades habituales", "Aplicar cantidad habitual", "Descartar sugerencia", "Conservar la cantidad actual de este producto. El producto seguirá en tu lista.", "Descartar"],
+      de: ["Übliche Einkaufsmengen", "Übliche Menge übernehmen", "Vorschlag verwerfen", "Aktuelle Menge beibehalten. Das Produkt bleibt in der Liste.", "Verwerfen"],
+      fr: ["Quantités habituelles", "Appliquer la quantité habituelle", "Ignorer la suggestion", "Conserver la quantité actuelle. Le produit reste dans votre liste.", "Ignorer"],
+      pt: ["Quantidades habituais", "Aplicar quantidade habitual", "Dispensar sugestão", "Manter a quantidade atual. O produto permanece na lista.", "Dispensar"],
+    };
+    const _shoppingEditSuggestionText = (hass) =>
+      _shoppingEditSuggestionLabels[hass?.locale?.language?.split("-")[0]] || _shoppingEditSuggestionLabels.en;
     const _shoppingUnits = ["u", "g", "kg", "mL", "L", "oz", "lb", "cm", "m"];
     const _shoppingQuantityPattern = String.raw`[0-9]+(?:[.,][0-9]+|\s*\/\s*[0-9]+)?`;
 
@@ -1802,7 +1811,7 @@
       }
     }
 
-    customElements.define("better-todo-task-dialog-v176", BetterTodoTaskDialog);
+    customElements.define("better-todo-task-dialog-v177", BetterTodoTaskDialog);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoTaskList
@@ -1999,7 +2008,7 @@
       }
 
       _dialog() {
-        return this.shadowRoot?.querySelector("better-todo-task-dialog-v176");
+        return this.shadowRoot?.querySelector("better-todo-task-dialog-v177");
       }
 
       _openCreate() {
@@ -2235,14 +2244,14 @@
               : html`<p role="status">${this._itemsError ? _boardText(this.hass)[9] : loading}</p>`)
             : (this._card || html`<p role="status">${loading}</p>`)}
           ${this._actionError ? html`<p role="alert">${this._actionError}</p>` : ""}
-          <better-todo-task-dialog-v176
+          <better-todo-task-dialog-v177
             .hass=${this.hass}
             .entityId=${this.entityId}
             .supportsAssignment=${own}
             .users=${this._users}
             .usersError=${this._usersError}
             @item-saved=${() => this._fetchItems()}
-          ></better-todo-task-dialog-v176>
+          ></better-todo-task-dialog-v177>
         `;
       }
 
@@ -2303,7 +2312,7 @@
       }
     }
 
-    customElements.define("better-todo-task-list-v176", BetterTodoTaskList);
+    customElements.define("better-todo-task-list-v177", BetterTodoTaskList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoShoppingList
@@ -2817,7 +2826,8 @@
       }
 
       _renderSuggestionDismissal() {
-        const [, , title, detail, dismiss] = _shoppingSuggestionText(this.hass);
+        const [, , title, detail, dismiss] = this._suggestionToDismiss?.uid
+          ? _shoppingEditSuggestionText(this.hass) : _shoppingSuggestionText(this.hass);
         return html`
           <dialog class="suggestion-dismissal" aria-labelledby="suggestion-dismissal-title"
             aria-describedby="suggestion-dismissal-detail" @close=${({ currentTarget }) => {
@@ -2883,9 +2893,10 @@
         `;
       }
 
-      _renderSuggestions(suggestions, disabled) {
+      _renderSuggestions(suggestions, disabled, editing = false) {
         if (!suggestions?.length) return "";
-        const [title, accept, dismiss] = _shoppingSuggestionText(this.hass);
+        const [title, accept, dismiss] = editing
+          ? _shoppingEditSuggestionText(this.hass) : _shoppingSuggestionText(this.hass);
         return html`
           <section class="shopping-category shopping-suggestions" aria-label=${title}>
             <h2>${title}</h2>
@@ -2893,6 +2904,7 @@
               <li>
                 <span class="shop-name suggestion-name">
                   ${suggestion.summary}
+                  ${editing ? html`<small>${suggestion.current_quantity}${suggestion.current_unit ? ` ${suggestion.current_unit}` : ""} →</small>` : ""}
                   ${suggestion.quantity ? html`<small>(${suggestion.quantity}${suggestion.unit ? ` ${suggestion.unit}` : ""})</small>` : ""}
                 </span>
                 <div class="row-actions">
@@ -2985,6 +2997,7 @@
             () => this._showAdd(), unavailable || this._saving)}
           ${this._renderAddDialog(shoppingText, categoryLabels)}
           ${this._renderSuggestions(attributes.shopping_suggestions, unavailable || this._saving)}
+          ${this._renderSuggestions(attributes.shopping_edit_suggestions, unavailable || this._saving, true)}
           ${this._renderSuggestionDismissal()}
           ${this._loading || this._itemsError || !categories.length ? html`
             <p role="status">${this._loading ? this.hass?.localize("ui.common.loading") || "Loading…"
@@ -3164,7 +3177,7 @@
       }
     }
 
-    customElements.define("better-todo-shopping-list-v176", BetterTodoShoppingList);
+    customElements.define("better-todo-shopping-list-v177", BetterTodoShoppingList);
 
     // ═══════════════════════════════════════════════════════════════════════════
     // BetterTodoPanel
@@ -4245,17 +4258,17 @@
             <main class="workspace">
               ${this._preferencesError ? html`<p role="alert">${this._preferencesError}</p>` : ""}
               ${this._selectedEntityId ? isShopping ? html`
-                <better-todo-shopping-list-v176 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-shopping-list-v177 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   .completionPreferences=${this._completionPreferences}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-shopping-list-v176>
+                </better-todo-shopping-list-v177>
               ` : html`
-                <better-todo-task-list-v176 .hass=${this.hass} .entityId=${this._selectedEntityId}
+                <better-todo-task-list-v177 .hass=${this.hass} .entityId=${this._selectedEntityId}
                   .hideCompleted=${this._hideCompleted} .canConfigure=${this._canConfigureList}
                   .completionPreferences=${this._completionPreferences}
                   @toggle-completed=${this._toggleCompleted} @configure-list=${this._openListSettings}>
-                </better-todo-task-list-v176>
+                </better-todo-task-list-v177>
               ` : html`<p>${this.hass?.localize("ui.panel.todo.no_lists") || "No lists found."}</p>`}
             </main>
             ${this._renderListSettings()}
@@ -4512,7 +4525,7 @@
       }
     }
 
-    customElements.define("better-todo-panel-v176", BetterTodoPanel);
+    customElements.define("better-todo-panel-v177", BetterTodoPanel);
   }
 
   // ── Registration entry point ────────────────────────────────────────────────

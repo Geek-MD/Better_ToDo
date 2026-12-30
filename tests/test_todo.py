@@ -142,6 +142,94 @@ async def test_shopping_suggestions_survive_cleanup_and_become_real_items_only_o
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("accept", [True, False])
+@pytest.mark.parametrize("method", ["async_import_sync_item", "async_import_shopping_item"])
+async def test_imported_amount_review_edits_same_uid_and_survives_restart(
+    tmp_path, mock_hass, accept, method,
+):
+    store = BetterTodoListStore(mock_hass, tmp_path / "shopping.ics")
+
+    async def restart():
+        entity = ShoppingListTodoListEntity(
+            store, IcsCalendarStream.calendar_from_ics(await store.async_load() or _EMPTY_ICS),
+            "Shopping", "shopping", purchase_history=PurchaseHistory(
+                BetterTodoListStore(mock_hass, tmp_path / "history.json")
+            ),
+        )
+        entity.hass = mock_hass
+        await entity.async_update()
+        return entity
+
+    entity = await restart()
+    now = datetime.datetime.now(datetime.UTC)
+    for days in (2, 1):
+        bought = _ha_item_to_ical(TodoItem(
+            summary="Uno al día", description="[quantity:2] [unit:u]",
+            status=TodoItemStatus.COMPLETED,
+        ))
+        bought.completed = now - datetime.timedelta(days=days)
+        await entity._async_add_ical_todo(bought)
+    incoming = TodoItem(
+        uid="external-product", summary="uno al día", status=TodoItemStatus.NEEDS_ACTION,
+        description="[category:health] [category_mode:manual]\n\nSin azúcar",
+    )
+    await getattr(entity, method)(incoming)
+    [suggestion] = entity.extra_state_attributes["shopping_edit_suggestions"]
+    assert suggestion["uid"] == "external-product"
+    assert (suggestion["quantity"], suggestion["unit"]) == ("2", "u")
+    assert entity.extra_state_attributes["shopping_suggestions"] == []
+    entity = await restart()
+    assert entity.extra_state_attributes["shopping_edit_suggestions"] == [suggestion]
+    count = len(entity._calendar.todos)
+    await entity._async_resolve_shopping_suggestion(suggestion["id"], accept)
+    assert len(entity._calendar.todos) == count
+    details = entity.extra_state_attributes["task_details"]["external-product"]
+    assert details["summary"] == "Uno al día"
+    assert details["quantity_value"] == ("2" if accept else "1")
+    assert details["notes"] == "Sin azúcar"
+    assert details["category"] == "health"
+    assert details["category_mode"] == "manual"
+    entity = await restart()
+    await getattr(entity, method)(incoming)  # Retried sync must not reopen the review.
+    assert entity.extra_state_attributes["shopping_edit_suggestions"] == []
+    assert len(entity._calendar.todos) == count
+    with pytest.raises(ServiceValidationError, match="no longer available"):
+        await entity._async_resolve_shopping_suggestion(suggestion["id"], True)
+
+
+@pytest.mark.asyncio
+async def test_amount_review_rejects_changed_or_completed_items_and_rolls_back_failed_save(tmp_path, mock_hass):
+    from custom_components.better_todo import todo as todo_module
+    entity = _make_shopping_entity(tmp_path, mock_hass)
+    entity._purchase_history = PurchaseHistory(BetterTodoListStore(mock_hass, tmp_path / "history.json"))
+    now = datetime.datetime.now(datetime.UTC)
+    for days in (3, 2, 1):
+        bought = _ha_item_to_ical(TodoItem(
+            summary="Huevos", description="[quantity:6] [unit:u]", status=TodoItemStatus.COMPLETED,
+        ))
+        bought.completed = now - datetime.timedelta(days=days)
+        await entity._async_add_ical_todo(bought)
+    await entity.async_import_sync_item(TodoItem(
+        uid="remote", summary="Huevos", status=TodoItemStatus.NEEDS_ACTION,
+    ))
+    [suggestion] = entity.extra_state_attributes["shopping_edit_suggestions"]
+    original_save = entity._async_save
+    entity._async_save = AsyncMock(side_effect=OSError("disk full"))
+    with pytest.raises(OSError):
+        await entity._async_resolve_shopping_suggestion(suggestion["id"], True)
+    assert entity.extra_state_attributes["shopping_edit_suggestions"] == [suggestion]
+    assert entity.extra_state_attributes["task_details"]["remote"]["quantity_value"] == "1"
+    entity._async_save = original_save
+    item = next(item for item in entity._attr_todo_items if item.uid == "remote")
+    await entity.async_update_todo_item(replace(item, description="[quantity:3] [unit:u]"))
+    assert entity.extra_state_attributes["shopping_edit_suggestions"] == []
+    with pytest.raises(ServiceValidationError, match="no longer available"):
+        await entity._async_resolve_shopping_suggestion(suggestion["id"], True)
+    entity._find_ical_todo("remote").status = todo_module.TodoStatus.COMPLETED
+    assert entity.extra_state_attributes["shopping_edit_suggestions"] == []
+
+
 def test_ha_item_to_ical_basic() -> None:
     """_ha_item_to_ical maps summary, uid, status correctly."""
     item = TodoItem(

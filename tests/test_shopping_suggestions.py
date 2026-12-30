@@ -49,3 +49,23 @@ async def test_weekly_suggestion_is_due_only_after_a_repeated_interval(tmp_path,
     assert not history.suggestions
     await history.async_refresh(date(2026, 12, 16), {"10": purchase("leche", "2026-12-09")}, set(), set())
     assert list(history.suggestions) == ["leche:2026-12-09"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("amounts", "expected"), [
+    (["2", "2.0", "2,0"], ("2,0", "u")),
+    (["2", "2", "2", "3", "4"], ("2", "u")),
+    (["2", "2", "3", "3", "4"], ("3", "u")),
+    (["2", "2"], ("2", "u")),
+    (["2"], None),
+    ([None, "invalid", "0", "-1", "1/0"], None),
+])
+async def test_habitual_amount_requires_two_matching_purchases_and_breaks_ties_by_recency(tmp_path, mock_hass, amounts, expected):
+    history = PurchaseHistory(BetterTodoListStore(mock_hass, tmp_path / "history.json"))
+    completed = {
+        str(index): {"key": "uno al dia", "summary": "Uno al día", "day": f"2026-12-{index + 1:02}",
+                     "quantity": amount, "unit": "u"}
+        for index, amount in enumerate(amounts)
+    }
+    await history.async_refresh(date(2026, 12, 30), completed, set(), {"uno al dia"})
+    assert history.habitual_amount("uno al dia") == expected

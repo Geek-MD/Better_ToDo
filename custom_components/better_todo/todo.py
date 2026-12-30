@@ -14,13 +14,16 @@ Key design decisions
 from __future__ import annotations
 
 import asyncio
+import copy
 import dataclasses
 import datetime
+import hashlib
 import logging
 import re
 import unicodedata
 from calendar import monthrange
 from contextlib import nullcontext
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -99,6 +102,7 @@ from .store import BetterTodoListStore
 _LOGGER = logging.getLogger(__name__)
 _ASSIGNEE_CATEGORY_PREFIX = "better-todo-assignee:"
 _RECURRENCE_ORIGIN_PREFIX = "better-todo-recurrence-origin:"
+_SHOPPING_REVIEW_PREFIX = "better-todo-shopping-review:"
 
 _QUICK_TAG_RE = re.compile(
     r'(?<!\S)(?:(?P<note>//)|(?P<tag>\*\*|[*!#+@])'
@@ -2029,7 +2033,83 @@ class ShoppingListTodoListEntity(BetterTodoListEntity):
                  "quantity": purchase["quantity"], "unit": purchase["unit"]}
                 for suggestion_id, purchase in self._purchase_history.suggestions.items()
             ]
+            attrs["shopping_edit_suggestions"] = self._shopping_edit_suggestions()
         return attrs
+
+    @staticmethod
+    def _shopping_review_token(todo: Todo) -> str:
+        """Bind a review to the imported name and amount, excluding unrelated edits."""
+        quantity, unit, _, _, _ = _decode_description_structured(todo.description)
+        quantity, unit = _shopping_quantity_parts(quantity, unit)
+        value = repr((todo.summary, quantity, unit))
+        return _SHOPPING_REVIEW_PREFIX + hashlib.sha256(value.encode()).hexdigest()
+
+    def _shopping_edit_suggestions(self) -> list[dict[str, Any]]:
+        """Offer habitual amounts only for unchanged, unresolved external imports."""
+        if self._purchase_history is None:
+            return []
+        suggestions = []
+        for todo in self._calendar.todos:
+            if todo.status == TodoStatus.COMPLETED:
+                continue
+            token = self._shopping_review_token(todo)
+            if token not in todo.categories:
+                continue
+            key = _normalize_product_name(todo.summary or "")
+            amount = self._purchase_history.habitual_amount(key)
+            if amount is None:
+                continue
+            quantity, unit, _, _, _ = _decode_description_structured(todo.description)
+            quantity, unit = _shopping_quantity_parts(quantity, unit)
+            # Compare decimal/fraction representations without converting units.
+            try:
+                same_quantity = Fraction((quantity or "1").replace(",", ".").replace(" ", "")) == Fraction(
+                    amount[0].replace(",", ".").replace(" ", "")
+                )
+            except (ValueError, ZeroDivisionError):
+                same_quantity = False
+            if same_quantity and (unit or "").casefold() == (amount[1] or "").casefold():
+                continue
+            version = hashlib.sha256(repr((token, amount)).encode()).hexdigest()
+            suggestions.append({
+                "id": f"edit:{todo.uid}:{version}", "uid": todo.uid,
+                "summary": todo.summary, "quantity": amount[0], "unit": amount[1],
+                "current_quantity": quantity or "1", "current_unit": unit,
+            })
+        return suggestions
+
+    async def _async_apply_shopping_edit_suggestion(self, suggestion_id: str, accept: bool) -> None:
+        """Resolve an import review atomically by editing the same calendar UID."""
+        async with self._calendar_lock:
+            await self._async_refresh_purchase_history()
+            suggestion = next((
+                entry for entry in self._shopping_edit_suggestions() if entry["id"] == suggestion_id
+            ), None)
+            if suggestion is None:
+                raise ServiceValidationError("Shopping suggestion is no longer available")
+            existing = self._find_ical_todo(suggestion["uid"])
+            assert existing is not None
+            updated = copy.deepcopy(existing)
+            updated.categories = [
+                category for category in existing.categories
+                if not category.startswith(_SHOPPING_REVIEW_PREFIX)
+            ]
+            if accept:
+                _, _, category, repeat, notes = _decode_description_structured(existing.description)
+                updated.description = _encode_description(
+                    suggestion["quantity"], category, notes, unit=suggestion["unit"], repeat=repeat,
+                    category_mode=_description_tag(existing.description, DESC_TAG_CATEGORY_MODE),
+                )
+            previous_todos = self._calendar.todos.copy()
+            previous_timezones = self._calendar.timezones.copy()
+            try:
+                await self.hass.async_add_executor_job(self._new_todo_store().edit, existing.uid, updated)
+                await self._async_save()
+            except Exception:
+                self._calendar.todos[:] = previous_todos
+                self._calendar.timezones[:] = previous_timezones
+                raise
+        await self.async_update_ha_state(force_refresh=True)
 
     async def _async_refresh_purchase_history(self) -> None:
         """Refresh suggestions while holding the calendar lock."""
@@ -2070,6 +2150,9 @@ class ShoppingListTodoListEntity(BetterTodoListEntity):
         await self.async_update_ha_state(force_refresh=True)
 
     async def _async_resolve_shopping_suggestion(self, suggestion_id: str, accept: bool) -> None:
+        if suggestion_id.startswith("edit:"):
+            await self._async_apply_shopping_edit_suggestion(suggestion_id, accept)
+            return
         async with self._calendar_lock:
             await self._async_refresh_purchase_history()
             history = self._purchase_history
@@ -2194,6 +2277,7 @@ class ShoppingListTodoListEntity(BetterTodoListEntity):
         """Import a pending item exactly once, including after an interrupted run."""
         assert item.uid is not None
         todo = _ha_item_to_ical(self._normalize_item(item, suggest_unit=True))
+        todo.categories = [*todo.categories, self._shopping_review_token(todo)]
         await self._async_add_ical_todo(todo, if_missing=True)
 
     async def async_create_todo_item(self, item: TodoItem) -> None:
