@@ -321,6 +321,27 @@ test("completed tasks and purchases remain visible until their grace period ends
   }
 });
 
+test("shopping forms offer imperial units and preserve the selected volume system", async () => {
+  const List = loadPanel().get("better-todo-shopping-list-v1710");
+  const list = new List();
+  const calls = [];
+  list.entityId = "todo.shopping";
+  list.hass = { locale: { language: "en" }, localize: () => "",
+    callService: async (...args) => calls.push(args) };
+  list._fetchItems = async () => {};
+  const form = renderContent(list._renderAddDialog({ product: "Product", quantity: "Quantity", unit: "Unit" }, new Map()));
+  for (const unit of ["oz", "lb", "st", "fl oz", "pt", "qt", "gal", "US gal", "imp gal", "in", "ft", "yd"]) {
+    assert.ok(form.includes(`>${unit}</option>`), `Missing unit ${unit}`);
+  }
+  const fields = { summary: "Milk", quantity: "1", unit: "imp gal", category: "", notes: "" };
+  await list._addItem({ preventDefault() {}, currentTarget: { elements: {
+    namedItem: (name) => ({ value: fields[name] }),
+  } } });
+  assert.equal(calls[0][2].description, "[quantity:1] [unit:imp gal]");
+  list._editItem({ uid: "milk", summary: "Milk" }, { quantity_value: "1", unit: "US fl oz" });
+  assert.equal(list._editDraft.unit, "US fl oz");
+});
+
 test("habitual amount suggestions describe an edit and resolve without adding a product", async () => {
   const List = loadPanel().get("better-todo-shopping-list-v1710");
   const list = new List();

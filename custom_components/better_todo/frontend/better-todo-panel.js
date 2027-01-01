@@ -237,7 +237,9 @@
     };
     const _shoppingEditSuggestionText = (hass) =>
       _shoppingEditSuggestionLabels[hass?.locale?.language?.split("-")[0]] || _shoppingEditSuggestionLabels.en;
-    const _shoppingUnits = ["u", "g", "kg", "mL", "L", "oz", "lb", "cm", "m"];
+    const _shoppingUnits = ["u", "g", "kg", "mL", "L", "oz", "lb", "st", "fl oz", "pt", "qt", "gal",
+      ...["US", "imp"].flatMap((system) => ["fl oz", "pt", "qt", "gal"].map((unit) => `${system} ${unit}`)),
+      "cm", "m", "in", "ft", "yd"];
     const _shoppingQuantityPattern = String.raw`[0-9]+(?:[.,][0-9]+|\s*\/\s*[0-9]+)?`;
 
     const _listSettingsTranslations = {

@@ -243,6 +243,17 @@ async def test_external_product_automatically_uses_history_and_preserves_explici
     ("dos leches", "Leche", "2", "u", True),
     ("Uno al día", "Uno al día", "2", "u", False),
     ("Tres leches", "Tres leches", "1", "u", False),
+    ("five hundred grams of cheese", "Cheese", "500", "g", False),
+    ("cheese two hundred and fifty grams", "Cheese", "250", "g", True),
+    ("half a kilo of cheese", "Cheese", "0.5", "kg", True),
+    ("two milks", "Milk", "2", "u", True),
+    ("One A Day", "One A Day", "2", "u", False),
+    ("Two Good", "Two Good", "1", "u", False),
+    ("two pints of milk", "Milk", "2", "pt", True),
+    ("eight fluid ounces of milk", "Milk", "8", "fl oz", True),
+    ("one US gallon of milk", "Milk", "1", "US gal", True),
+    ("one imperial gallon of milk", "Milk", "1", "imp gal", True),
+    ("Milk 1 1/2 gal", "Milk", "1.5", "gal", True),
 ])
 async def test_spoken_imports_preserve_said_amount_and_contrast_history(
     tmp_path, mock_hass, text, name, quantity, unit, review,
@@ -252,6 +263,7 @@ async def test_spoken_imports_preserve_said_amount_and_contrast_history(
     now = datetime.datetime.now(datetime.UTC)
     for product, amount, historical_unit in [
         ("Queso", "500", "g"), ("Leche", "3", "u"), ("Uno al día", "2", "u"), ("Tres leches", "1", "u"),
+        ("Cheese", "500", "g"), ("Milk", "3", "u"), ("One A Day", "2", "u"), ("Two Good", "1", "u"),
     ]:
         for day in (2, 1):
             bought = _ha_item_to_ical(TodoItem(
@@ -441,6 +453,15 @@ def test_quick_tags_support_quantity_dates_and_intervals() -> None:
     assert natural_amount.summary == "Aceitunas"
     assert natural_amount.quantity == "250"
     assert natural_amount.unit == "g"
+
+    for text, quantity, unit in [
+        ("milk 8 fl oz", "8", "fl oz"), ("milk 1 US gal", "1", "US gal"),
+        ("milk 1 imp gal", "1", "imp gal"), ("rice 2 lbs", "2", "lb"),
+        ("milk 1 1/2 gal", "1.5", "gal"), ("milk 1/2 pt", "1/2", "pt"),
+    ]:
+        parsed = _parse_quick_tags(text, shopping=True, now=now)
+        assert parsed.summary == text.split()[0].capitalize()
+        assert (parsed.quantity, parsed.unit) == (quantity, unit)
 
     exact = _parse_quick_tags("Regalo *21/12/26", shopping=False, now=now)
     assert exact.due == datetime.date(2026, 12, 21)

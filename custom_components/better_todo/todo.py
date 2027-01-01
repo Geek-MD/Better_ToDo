@@ -23,6 +23,7 @@ import re
 import unicodedata
 from calendar import monthrange
 from contextlib import nullcontext
+from decimal import Decimal
 from fractions import Fraction
 from pathlib import Path
 from typing import Any
@@ -215,11 +216,23 @@ _QUICK_SHOPPING_UNITS = {
     "l": "L",
     "oz": "oz",
     "lb": "lb",
+    "lbs": "lb",
+    "fl oz": "fl oz",
+    "floz": "fl oz",
+    "pt": "pt",
+    "qt": "qt",
+    "gal": "gal",
+    "st": "st",
+    "in": "in",
+    "ft": "ft",
+    "yd": "yd",
+    **{f"{system} {unit}": f"{label} {unit}"
+       for system, label in (("us", "US"), ("imp", "imp")) for unit in ("fl oz", "pt", "qt", "gal")},
     "cm": "cm",
     "m": "m",
 }
 _QUICK_SHOPPING_AMOUNT_RE = re.compile(
-    rf"(?P<name>.+?)\s+(?P<quantity>{_QUICK_NUMBER_RE.pattern})\s*"
+    r"(?P<name>.+?)\s+(?P<quantity>\d+\s+\d+/\d+|\d+(?:[.,]\d+)?(?:\s*/\s*\d+)?)\s*"
     rf"(?P<unit>{'|'.join(_QUICK_SHOPPING_UNITS)})$",
     re.IGNORECASE,
 )
@@ -539,7 +552,16 @@ def _parse_quick_tags(summary: str, *, shopping: bool, now: datetime.datetime) -
     cleaned = " ".join(cleaned.split())
     if shopping and (amount := _QUICK_SHOPPING_AMOUNT_RE.fullmatch(cleaned)):
         cleaned = amount.group("name").rstrip()
-        values.setdefault("quantity", amount.group("quantity").replace(",", "."))
+        quantity_text = amount.group("quantity").replace(",", ".")
+        if mixed := re.fullmatch(r"(\d+)\s+(\d+/\d+)", quantity_text):
+            try:
+                quantity_fraction = Fraction(mixed[1]) + Fraction(mixed[2])
+                quantity_text = format(Decimal(quantity_fraction.numerator) / Decimal(quantity_fraction.denominator), "f")
+                if "." in quantity_text:
+                    quantity_text = quantity_text.rstrip("0").rstrip(".")
+            except ZeroDivisionError:
+                pass
+        values.setdefault("quantity", quantity_text)
         values["unit"] = _QUICK_SHOPPING_UNITS[amount.group("unit").casefold()]
     elif not shopping and "due" not in values:
         if natural_recurrence := _extract_natural_recurrence(cleaned, now):
