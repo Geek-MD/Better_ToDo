@@ -29,6 +29,32 @@ def test_purchase_patterns_support_days_weeks_and_calendar_months(purchases, exp
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(("incoming", "keys", "expected"), [
+    ("queso", ["queso"], "queso"),
+    ("quesoo", ["queso"], "queso"),
+    ("queso", ["queso mantecoso"], "queso mantecoso"),
+    ("queso", ["queso mantecoso", "queso fresco"], None),
+    ("queso", ["queso", "queso fresco"], "queso"),
+    ("pan", ["pan integral"], None),
+    ("pollo", ["queso"], None),
+    ("leche sin lactosa", ["leche con lactosa"], None),
+    ("queso crema", ["queso cremoso"], None),
+    ("", ["queso"], None),
+])
+async def test_history_product_match_requires_a_clear_name_and_two_amounts(tmp_path, mock_hass, incoming, keys, expected):
+    history = PurchaseHistory(BetterTodoListStore(mock_hass, tmp_path / "history.json"))
+    today = date.today()
+    completed = {
+        f"{key}-{index}": {"key": key, "summary": key.title(), "day": today.isoformat(),
+                           "quantity": "500", "unit": "g"}
+        for key in keys for index in range(2)
+    }
+    await history.async_refresh(today, completed, set(), set())
+    match = history.match_product(incoming)
+    assert match == ((expected.title(), "500", "g") if expected else None)
+
+
+@pytest.mark.asyncio
 async def test_replenishment_starts_at_two_dates_and_adapts_after_restart(tmp_path, mock_hass):
     store = BetterTodoListStore(mock_hass, tmp_path / "history.json")
     history = PurchaseHistory(store)

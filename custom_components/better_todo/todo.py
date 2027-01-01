@@ -97,6 +97,7 @@ from .const import (
 from .external_lists import ALEXA_DIRECT
 from .list_sync import ListSync
 from .shopping_suggestions import Purchase, PurchaseHistory
+from .shopping_amounts import parse_spoken_amount
 from .shopping_sync import ShoppingSync
 from .store import BetterTodoListStore
 
@@ -2283,9 +2284,50 @@ class ShoppingListTodoListEntity(BetterTodoListEntity):
     async def async_import_shopping_item(self, item: TodoItem) -> None:
         """Import a pending item exactly once, including after an interrupted run."""
         assert item.uid is not None
-        todo = _ha_item_to_ical(self._normalize_item(item, suggest_unit=True))
-        todo.categories = [*todo.categories, self._shopping_review_token(todo)]
-        await self._async_add_ical_todo(todo, if_missing=True)
+        async with self._calendar_lock:
+            if self._find_ical_todo(item.uid) is not None:
+                return
+            await self._async_refresh_purchase_history()
+            # Parse first without guessing units so explicit external amounts remain authoritative.
+            normalized = self._normalize_item(item)
+            quantity, unit, category, repeat, notes = _decode_description_structured(normalized.description)
+            spoken = None
+            if not quantity and not unit and not (
+                self._purchase_history is not None
+                and self._purchase_history.has_product(_normalize_product_name(normalized.summary or ""))
+            ):
+                spoken = parse_spoken_amount(normalized.summary or "")
+            if spoken is not None:
+                summary, quantity, unit = spoken
+                normalized = self._normalize_item(dataclasses.replace(
+                    normalized, summary=summary, description=_encode_description(
+                        quantity, category, notes, unit=unit, repeat=repeat,
+                        category_mode=_description_tag(normalized.description, DESC_TAG_CATEGORY_MODE),
+                    ),
+                ))
+            automatic_amount = not quantity and not unit
+            match = (
+                self._purchase_history.match_product(_normalize_product_name(normalized.summary or ""))
+                if self._purchase_history is not None and (automatic_amount or spoken is not None)
+                and item.status != TodoItemStatus.COMPLETED else None
+            )
+            if match is not None:
+                summary, history_quantity, history_unit = match
+                if automatic_amount:
+                    quantity, unit = history_quantity, history_unit
+                normalized = self._normalize_item(dataclasses.replace(
+                    normalized, summary=summary, description=_encode_description(
+                        quantity, category, notes, unit=unit, repeat=repeat,
+                        category_mode=_description_tag(normalized.description, DESC_TAG_CATEGORY_MODE),
+                    ),
+                ))
+            else:
+                normalized = self._normalize_item(normalized, suggest_unit=True)
+            todo = _ha_item_to_ical(normalized)
+            if match is None or not automatic_amount:
+                todo.categories = [*todo.categories, self._shopping_review_token(todo)]
+            await self._async_insert_ical_todo(todo)
+        await self.async_update_ha_state(force_refresh=True)
 
     async def async_create_todo_item(self, item: TodoItem) -> None:
         """Create a categorized product with a suggested unit when omitted."""

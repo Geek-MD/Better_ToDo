@@ -173,7 +173,7 @@ async def test_imported_amount_review_edits_same_uid_and_survives_restart(
         await entity._async_add_ical_todo(bought)
     incoming = TodoItem(
         uid="external-product", summary="uno al día", status=TodoItemStatus.NEEDS_ACTION,
-        description="[category:health] [category_mode:manual]\n\nSin azúcar",
+        description="[quantity:1] [category:health] [category_mode:manual]\n\nSin azúcar",
     )
     await getattr(entity, method)(incoming)
     [suggestion] = entity.extra_state_attributes["shopping_edit_suggestions"]
@@ -200,6 +200,100 @@ async def test_imported_amount_review_edits_same_uid_and_survives_restart(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("incoming", ["queso", "QUESÓ", "quesoo"])
+async def test_external_product_automatically_uses_history_and_preserves_explicit_amounts(tmp_path, mock_hass, incoming):
+    entity = _make_shopping_entity(tmp_path, mock_hass)
+    entity._purchase_history = PurchaseHistory(BetterTodoListStore(mock_hass, tmp_path / "history.json"))
+    now = datetime.datetime.now(datetime.UTC)
+    for day in (2, 1):
+        bought = _ha_item_to_ical(TodoItem(
+            summary="Queso", description="[quantity:500] [unit:g]", status=TodoItemStatus.COMPLETED,
+        ))
+        bought.completed = now - datetime.timedelta(days=day)
+        await entity._async_add_ical_todo(bought)
+    item = TodoItem(uid="external", summary=incoming, status=TodoItemStatus.NEEDS_ACTION,
+                    description="[category:health] [category_mode:manual]\n\nPara la cena")
+    await entity.async_import_sync_item(item)
+    details = entity.extra_state_attributes["task_details"]["external"]
+    assert (details["summary"], details["quantity_value"], details["unit"]) == ("Queso", "500", "g")
+    assert details["notes"] == "Para la cena"
+    assert details["category"] == "health"
+    assert details["category_mode"] == "manual"
+    assert entity.extra_state_attributes["shopping_edit_suggestions"] == []
+    assert entity.sync_items()["external"].summary == "Queso (500)"
+    restored = ShoppingListTodoListEntity(entity._store,
+        IcsCalendarStream.calendar_from_ics(await entity._store.async_load()), "Shopping", "shopping")
+    restored.hass = mock_hass
+    await restored.async_import_sync_item(item)
+    assert len(restored._calendar.todos) == 3
+    assert restored.extra_state_attributes["task_details"]["external"]["quantity_value"] == "500"
+    await entity.async_import_sync_item(TodoItem(
+        uid="explicit", summary="queso 250 g", status=TodoItemStatus.NEEDS_ACTION,
+    ))
+    explicit = entity.extra_state_attributes["task_details"]["explicit"]
+    assert (explicit["summary"], explicit["quantity_value"], explicit["unit"]) == ("Queso", "250", "g")
+    assert len(entity.extra_state_attributes["shopping_edit_suggestions"]) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("text", "name", "quantity", "unit", "review"), [
+    ("quinientos gramos de queso", "Queso", "500", "g", False),
+    ("queso doscientos cincuenta gramos", "Queso", "250", "g", True),
+    ("medio kilo de queso", "Queso", "0.5", "kg", True),
+    ("dos leches", "Leche", "2", "u", True),
+    ("Uno al día", "Uno al día", "2", "u", False),
+    ("Tres leches", "Tres leches", "1", "u", False),
+])
+async def test_spoken_imports_preserve_said_amount_and_contrast_history(
+    tmp_path, mock_hass, text, name, quantity, unit, review,
+):
+    entity = _make_shopping_entity(tmp_path, mock_hass)
+    entity._purchase_history = PurchaseHistory(BetterTodoListStore(mock_hass, tmp_path / "history.json"))
+    now = datetime.datetime.now(datetime.UTC)
+    for product, amount, historical_unit in [
+        ("Queso", "500", "g"), ("Leche", "3", "u"), ("Uno al día", "2", "u"), ("Tres leches", "1", "u"),
+    ]:
+        for day in (2, 1):
+            bought = _ha_item_to_ical(TodoItem(
+                summary=product, description=f"[quantity:{amount}] [unit:{historical_unit}]",
+                status=TodoItemStatus.COMPLETED,
+            ))
+            bought.completed = now - datetime.timedelta(days=day)
+            await entity._async_add_ical_todo(bought)
+    item = TodoItem(uid="spoken", summary=text, status=TodoItemStatus.NEEDS_ACTION,
+                    description="[category:health] [category_mode:manual]\n\nPara mañana")
+    await entity.async_import_sync_item(item)
+    details = entity.extra_state_attributes["task_details"]["spoken"]
+    assert (details["summary"], details["quantity_value"], details["unit"]) == (name, quantity, unit)
+    assert details["category"] == "health"
+    assert details["notes"] == "Para mañana"
+    assert bool(entity.extra_state_attributes["shopping_edit_suggestions"]) == review
+    count = len(entity._calendar.todos)
+    await entity.async_import_sync_item(item)
+    assert len(entity._calendar.todos) == count
+    assert entity.extra_state_attributes["task_details"]["spoken"] == details
+
+
+@pytest.mark.asyncio
+async def test_external_history_matching_does_not_rewrite_local_creation_or_ambiguous_imports(tmp_path, mock_hass):
+    entity = _make_shopping_entity(tmp_path, mock_hass)
+    entity._purchase_history = PurchaseHistory(BetterTodoListStore(mock_hass, tmp_path / "history.json"))
+    now = datetime.datetime.now(datetime.UTC)
+    for name in ("Queso fresco", "Queso mantecoso"):
+        for day in (2, 1):
+            bought = _ha_item_to_ical(TodoItem(
+                summary=name, description="[quantity:500] [unit:g]", status=TodoItemStatus.COMPLETED,
+            ))
+            bought.completed = now - datetime.timedelta(days=day)
+            await entity._async_add_ical_todo(bought)
+    await entity.async_import_sync_item(TodoItem(uid="ambiguous", summary="queso", status=TodoItemStatus.NEEDS_ACTION))
+    assert entity.extra_state_attributes["task_details"]["ambiguous"]["summary"] == "Queso"
+    assert entity.extra_state_attributes["task_details"]["ambiguous"]["quantity_value"] == "1"
+    await entity.async_create_todo_item(TodoItem(uid="local", summary="queso fresco"))
+    assert entity.extra_state_attributes["task_details"]["local"]["quantity_value"] == "1"
+
+
+@pytest.mark.asyncio
 async def test_amount_review_rejects_changed_or_completed_items_and_rolls_back_failed_save(tmp_path, mock_hass):
     from custom_components.better_todo import todo as todo_module
     entity = _make_shopping_entity(tmp_path, mock_hass)
@@ -212,7 +306,7 @@ async def test_amount_review_rejects_changed_or_completed_items_and_rolls_back_f
         bought.completed = now - datetime.timedelta(days=days)
         await entity._async_add_ical_todo(bought)
     await entity.async_import_sync_item(TodoItem(
-        uid="remote", summary="Huevos", status=TodoItemStatus.NEEDS_ACTION,
+        uid="remote", summary="Huevos #1", status=TodoItemStatus.NEEDS_ACTION,
     ))
     [suggestion] = entity.extra_state_attributes["shopping_edit_suggestions"]
     original_save = entity._async_save

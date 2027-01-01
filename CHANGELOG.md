@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.10] - 2027-01-01
+
+### Added
+
+- Automatically normalize new products received from any compatible external shopping list using a clear match in purchase history. Exact normalized names take priority; unique partial names and close spelling variations can match too. Ambiguous or weak matches are not applied.
+- Fill missing quantities and units from the matched product's habitual amount, requiring two recorded purchases with that amount. For example, imported `queso` can display as `Queso (500) g`. Preserve explicit external amounts, manual categories, notes, and the external UID; imports and retries do not create duplicates.
+- Keep existing accept/dismiss amount suggestions for explicit amounts that differ from the history. Automatically enriched imports need no suggestion acceptance.
+- Normalize Spanish spoken amounts on import, including `dos leches`, `quinientos gramos de queso`, `queso quinientos gramos`, `medio kilo`, and `un kilo y medio`. Preserve the stated amount when matching the product name against history, and retain optional amount suggestions when it differs from the habitual amount. Protect exact historical product names and expressions such as `Uno al día` from being interpreted as counts.
+
 ## [1.7.9] - 2026-12-30
 
 ### Added

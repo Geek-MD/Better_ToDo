@@ -21,7 +21,7 @@ NOW = datetime(2026, 12, 2, tzinfo=UTC)
 
 
 @pytest.mark.asyncio
-async def test_all_import_sources_offer_amount_review_without_duplicates(shopping_sync, tmp_path):
+async def test_all_import_sources_apply_historical_amount_without_duplicates(shopping_sync, tmp_path):
     restart, _, _, _, hass = shopping_sync
     local, sync = await restart()
     local._purchase_history = PurchaseHistory(BetterTodoListStore(hass, tmp_path / "history.json"))
@@ -33,11 +33,10 @@ async def test_all_import_sources_offer_amount_review_without_duplicates(shoppin
         for day in (1, 2, 3)
     }, set(), set())
     await sync._async_run(NOW)
-    suggestions = local.extra_state_attributes["shopping_edit_suggestions"]
-    assert len(suggestions) == 2  # Both Alexa Devices and Bring use the same import path.
+    assert local.extra_state_attributes["shopping_edit_suggestions"] == []
     assert len(local.sync_items()) == 2
-    await local._async_resolve_shopping_suggestion(suggestions[0]["id"], True)
-    await local._async_resolve_shopping_suggestion(suggestions[1]["id"], False)
+    for details in local.extra_state_attributes["task_details"].values():
+        assert (details["quantity_value"], details["unit"]) == ("2", "L")
     await sync._async_run(NOW)
     assert len(local.sync_items()) == 2
     assert local.extra_state_attributes["shopping_edit_suggestions"] == []
