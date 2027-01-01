@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.10] - 2027-01-01
+
+### Added
+
+- Automatically normalize new products received from any compatible external shopping list using a clear match in purchase history. Exact normalized names take priority; unique partial names and close spelling variations can match too. Ambiguous or weak matches are not applied.
+- Fill missing quantities and units from the matched product's habitual amount, requiring two recorded purchases with that amount. For example, imported `queso` can display as `Queso (500) g`. Preserve explicit external amounts, manual categories, notes, and the external UID; imports and retries do not create duplicates.
+- Keep existing accept/dismiss amount suggestions for explicit amounts that differ from the history. Automatically enriched imports need no suggestion acceptance.
+- Normalize Spanish and English spoken amounts on import, including `dos leches`, `quinientos gramos de queso`, `medio kilo`, `two milks`, `five hundred grams of cheese`, and `one and a half kilos`. Support decimal phrases, fractions, hyphenated English numbers, US/UK unit spellings, and English dozens. Preserve the stated amount when matching the product name against history, and retain optional amount suggestions when it differs from the habitual amount. Protect exact historical product names and expressions such as `Uno al día` and `One A Day` from being interpreted as counts.
+- Recognize and select imperial/customary weight, volume, and length units: `oz`, `lb`, `st`, `fl oz`, `pt`, `qt`, `gal`, `in`, `ft`, and `yd`. Keep fluid ounces separate from weight ounces and preserve explicit `US` versus `imp` volume qualifiers without conversion. Support numeric fractions and mixed quantities such as `milk 1 1/2 gal` in quick entry.
+
 ## [1.7.9] - 2026-12-30
 
 ### Added

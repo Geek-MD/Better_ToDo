@@ -23,6 +23,7 @@ import re
 import unicodedata
 from calendar import monthrange
 from contextlib import nullcontext
+from decimal import Decimal
 from fractions import Fraction
 from pathlib import Path
 from typing import Any
@@ -97,6 +98,7 @@ from .const import (
 from .external_lists import ALEXA_DIRECT
 from .list_sync import ListSync
 from .shopping_suggestions import Purchase, PurchaseHistory
+from .shopping_amounts import parse_spoken_amount
 from .shopping_sync import ShoppingSync
 from .store import BetterTodoListStore
 
@@ -214,11 +216,23 @@ _QUICK_SHOPPING_UNITS = {
     "l": "L",
     "oz": "oz",
     "lb": "lb",
+    "lbs": "lb",
+    "fl oz": "fl oz",
+    "floz": "fl oz",
+    "pt": "pt",
+    "qt": "qt",
+    "gal": "gal",
+    "st": "st",
+    "in": "in",
+    "ft": "ft",
+    "yd": "yd",
+    **{f"{system} {unit}": f"{label} {unit}"
+       for system, label in (("us", "US"), ("imp", "imp")) for unit in ("fl oz", "pt", "qt", "gal")},
     "cm": "cm",
     "m": "m",
 }
 _QUICK_SHOPPING_AMOUNT_RE = re.compile(
-    rf"(?P<name>.+?)\s+(?P<quantity>{_QUICK_NUMBER_RE.pattern})\s*"
+    r"(?P<name>.+?)\s+(?P<quantity>\d+\s+\d+/\d+|\d+(?:[.,]\d+)?(?:\s*/\s*\d+)?)\s*"
     rf"(?P<unit>{'|'.join(_QUICK_SHOPPING_UNITS)})$",
     re.IGNORECASE,
 )
@@ -538,7 +552,16 @@ def _parse_quick_tags(summary: str, *, shopping: bool, now: datetime.datetime) -
     cleaned = " ".join(cleaned.split())
     if shopping and (amount := _QUICK_SHOPPING_AMOUNT_RE.fullmatch(cleaned)):
         cleaned = amount.group("name").rstrip()
-        values.setdefault("quantity", amount.group("quantity").replace(",", "."))
+        quantity_text = amount.group("quantity").replace(",", ".")
+        if mixed := re.fullmatch(r"(\d+)\s+(\d+/\d+)", quantity_text):
+            try:
+                quantity_fraction = Fraction(mixed[1]) + Fraction(mixed[2])
+                quantity_text = format(Decimal(quantity_fraction.numerator) / Decimal(quantity_fraction.denominator), "f")
+                if "." in quantity_text:
+                    quantity_text = quantity_text.rstrip("0").rstrip(".")
+            except ZeroDivisionError:
+                pass
+        values.setdefault("quantity", quantity_text)
         values["unit"] = _QUICK_SHOPPING_UNITS[amount.group("unit").casefold()]
     elif not shopping and "due" not in values:
         if natural_recurrence := _extract_natural_recurrence(cleaned, now):
@@ -2283,9 +2306,50 @@ class ShoppingListTodoListEntity(BetterTodoListEntity):
     async def async_import_shopping_item(self, item: TodoItem) -> None:
         """Import a pending item exactly once, including after an interrupted run."""
         assert item.uid is not None
-        todo = _ha_item_to_ical(self._normalize_item(item, suggest_unit=True))
-        todo.categories = [*todo.categories, self._shopping_review_token(todo)]
-        await self._async_add_ical_todo(todo, if_missing=True)
+        async with self._calendar_lock:
+            if self._find_ical_todo(item.uid) is not None:
+                return
+            await self._async_refresh_purchase_history()
+            # Parse first without guessing units so explicit external amounts remain authoritative.
+            normalized = self._normalize_item(item)
+            quantity, unit, category, repeat, notes = _decode_description_structured(normalized.description)
+            spoken = None
+            if not quantity and not unit and not (
+                self._purchase_history is not None
+                and self._purchase_history.has_product(_normalize_product_name(normalized.summary or ""))
+            ):
+                spoken = parse_spoken_amount(normalized.summary or "")
+            if spoken is not None:
+                summary, quantity, unit = spoken
+                normalized = self._normalize_item(dataclasses.replace(
+                    normalized, summary=summary, description=_encode_description(
+                        quantity, category, notes, unit=unit, repeat=repeat,
+                        category_mode=_description_tag(normalized.description, DESC_TAG_CATEGORY_MODE),
+                    ),
+                ))
+            automatic_amount = not quantity and not unit
+            match = (
+                self._purchase_history.match_product(_normalize_product_name(normalized.summary or ""))
+                if self._purchase_history is not None and (automatic_amount or spoken is not None)
+                and item.status != TodoItemStatus.COMPLETED else None
+            )
+            if match is not None:
+                summary, history_quantity, history_unit = match
+                if automatic_amount:
+                    quantity, unit = history_quantity, history_unit
+                normalized = self._normalize_item(dataclasses.replace(
+                    normalized, summary=summary, description=_encode_description(
+                        quantity, category, notes, unit=unit, repeat=repeat,
+                        category_mode=_description_tag(normalized.description, DESC_TAG_CATEGORY_MODE),
+                    ),
+                ))
+            else:
+                normalized = self._normalize_item(normalized, suggest_unit=True)
+            todo = _ha_item_to_ical(normalized)
+            if match is None or not automatic_amount:
+                todo.categories = [*todo.categories, self._shopping_review_token(todo)]
+            await self._async_insert_ical_todo(todo)
+        await self.async_update_ha_state(force_refresh=True)
 
     async def async_create_todo_item(self, item: TodoItem) -> None:
         """Create a categorized product with a suggested unit when omitted."""

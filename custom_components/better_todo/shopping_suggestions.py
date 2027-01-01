@@ -4,6 +4,7 @@ from __future__ import annotations
 from calendar import monthrange
 from collections import defaultdict
 from datetime import date, timedelta
+from difflib import SequenceMatcher
 from fractions import Fraction
 import json
 from typing import TypedDict
@@ -121,6 +122,52 @@ class PurchaseHistory:
                 latest = purchases[0]
                 return latest["quantity"] or "", latest["unit"]
         return None
+
+    def has_product(self, key: str) -> bool:
+        """Protect an exact historical product name from spoken-amount parsing."""
+        return any(purchase["key"] == key for purchase in self._purchases.values())
+
+    def match_product(self, key: str) -> tuple[str, str, str | None] | None:
+        """Resolve an exact or unambiguous similar name to a habitual purchase."""
+        products = {purchase["key"] for purchase in self._purchases.values()}
+        if not key:
+            return None
+        matched = key
+        if key not in products:
+            if len(key) < 4:
+                return None
+            tokens = set(key.split())
+            def similarity(candidate: str) -> float:
+                if key == candidate + "s" or candidate == key + "s":
+                    return 1.0
+                words, candidate_words = key.split(), candidate.split()
+                partial = 0.9 if tokens <= set(candidate_words) else 0.0
+                # Similar full strings must not silently replace meaningful words,
+                # e.g. "sin lactosa" with "con lactosa".
+                if len(words) != len(candidate_words) or any(
+                    SequenceMatcher(None, word, other, autojunk=False).ratio() < 0.85
+                    for word, other in zip(words, candidate_words)
+                ):
+                    return partial
+                return max(partial, SequenceMatcher(None, key, candidate, autojunk=False).ratio())
+
+            candidates = sorted((
+                (similarity(candidate), candidate)
+                for candidate in products
+            ), reverse=True)
+            if not candidates or candidates[0][0] < 0.85:
+                return None
+            if len(candidates) > 1 and candidates[0][0] - candidates[1][0] + 1e-9 < 0.1:
+                return None
+            matched = candidates[0][1]
+        amount = self.habitual_amount(matched)
+        if amount is None:
+            return None
+        latest = max(
+            (purchase for purchase in self._purchases.values() if purchase["key"] == matched),
+            key=lambda purchase: purchase["day"],
+        )
+        return latest["summary"], *amount
 
     async def async_dismiss(self, suggestion_id: str) -> None:
         """Suppress this cycle until there is a newer completed purchase."""

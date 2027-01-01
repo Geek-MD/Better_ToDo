@@ -98,8 +98,9 @@ def linked_lists(tmp_path, mock_hass, monkeypatch):
 @pytest.mark.parametrize(("source", "direct"), [
     ("todo.amazon", False), ("todo.amazon", True), ("todo.apple", False),
 ])
+@pytest.mark.parametrize("automatic", [False, True])
 async def test_two_way_import_amount_review_preserves_links_and_updates_existing_remote(
-    linked_lists, tmp_path, source, direct,
+    linked_lists, tmp_path, source, direct, automatic,
 ):
     restart, destinations, remote, writes, _ = linked_lists
     if direct:
@@ -115,20 +116,28 @@ async def test_two_way_import_amount_review_preserves_links_and_updates_existing
                    "quantity": "2", "unit": "L"}
         for day in (1, 2)
     }, set(), set())
-    remote[source]["milk"] = {"uid": "milk", "summary": "Leche", "status": "needs_action"}
+    title = "Leche" if automatic else "Leche (1)"
+    remote[source]["milk"] = {"uid": "milk", "summary": title, "status": "needs_action"}
     local._list_sync = sync
     await sync._async_run(NOW)
-    [suggestion] = local.extra_state_attributes["shopping_edit_suggestions"]
-    uid = suggestion["uid"]
+    if automatic:
+        assert local.extra_state_attributes["shopping_edit_suggestions"] == []
+        [uid] = local.sync_items()
+    else:
+        [suggestion] = local.extra_state_attributes["shopping_edit_suggestions"]
+        uid = suggestion["uid"]
     count = len(local.sync_items())
-    await local._async_resolve_shopping_suggestion(suggestion["id"], True)
+    if not automatic:
+        await local._async_resolve_shopping_suggestion(suggestion["id"], True)
+    assert local.extra_state_attributes["task_details"][uid]["quantity_value"] == "2"
     writes.clear()
     await sync._async_run(NOW)
     await sync._async_run(NOW)
     assert len(local.sync_items()) == count
     assert uid in local.sync_items()
     assert len(remote[source]) == 1
-    assert remote[source]["milk"]["summary"] == "Leche (2)"
+    if not automatic:
+        assert remote[source]["milk"]["summary"] == "Leche (2)"
     assert not any(service == "add_item" and data["entity_id"] == source for service, data in writes)
     assert local.extra_state_attributes["shopping_edit_suggestions"] == []
 
